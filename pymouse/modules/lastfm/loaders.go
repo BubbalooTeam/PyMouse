@@ -13,13 +13,14 @@ import (
 )
 
 func LoadModule(bS *client.BotStruct) {
+	middlewares.Help.RegisterHelp("LastFM")
+
 	// Deprecation note (2025-12-01): Last.fm is requiring a paid Pro plan for
 	// API keys (https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030).
 	// To disable this module once the key stops working, just blank/remove
 	// LASTFM_API_KEY in .env — nothing else to change. See listenbrainz/ for
 	// the keyless replacement.
 	if config.LastFMAPIKey != "" {
-		middlewares.Help.RegisterHelp("LastFM")
 		bS.Handler.Handle(lfm.NowPlaying,
 			telegohandler.Or(
 				telegram.Command("lfm", bS.Client.Username()),
@@ -37,5 +38,20 @@ func LoadModule(bS *client.BotStruct) {
 		// now-playing. Requires inline mode enabled in BotFather (/setinline).
 		bS.Handler.HandleInlineQuery(lfm.NowPlayingInline,
 			telegohandler.InlineQueryMatches(regexp.MustCompile(`(?i)\b(lfm|lt|lastfm)\b`)))
+		return
 	}
+
+	// Disabled: reply with a deprecation notice instead of going silent, so
+	// users who still type /lfm, /set, etc. know why nothing happens and
+	// where to go instead (/lb for ListenBrainz, /sf for stats.fm).
+	bS.Handler.Handle(lfm.Disabled,
+		telegohandler.Or(
+			telegram.Command("lfm", bS.Client.Username()),
+			telegram.Command("lt", bS.Client.Username()),
+			telegram.Command("lastfm", bS.Client.Username()),
+			telegram.Command("set", bS.Client.Username()),
+			telegram.Command("unset", bS.Client.Username()),
+		))
+	bS.Handler.HandleInlineQuery(lfm.DisabledInline,
+		telegohandler.InlineQueryMatches(regexp.MustCompile(`(?i)\b(lfm|lt|lastfm)\b`)))
 }

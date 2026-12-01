@@ -196,6 +196,7 @@
     },
     "lastfm": {
         "invalid-username": "<b>The Last.fm username provided is invalid.</b>",
+        "disabled": "<b>😅 The Last.fm module has been disabled.</b>\n\nAs of December 1st, 2025, Last.fm now requires a paid Pro plan for API keys, so this bot can't use it anymore.\n\nUse <code>/lb</code> (ListenBrainz) or <code>/sf</code> (stats.fm) instead — both work the same way and need no paid key.",
         "set": {
             "no-username-provided": "<b>The Last.fm username was not provided.</b>\n\n<b>Usage:</b> <code>/set [username]</code>",
             "username-set": "<b>Your Last.fm username has been set to:</b> <code>%s</code>",
