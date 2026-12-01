@@ -14,7 +14,7 @@ var (
 	DownloadPath string
 	// LastFMAPIKey gates the whole lastfm module (pymouse/modules/lastfm):
 	// loaders.go only registers its handlers when this is non-empty. Last.fm
-	// is moving API keys behind a paid Pro plan from 2025-12-01
+	// is moving API keys behind a paid Pro plan from 2026-12-01
 	// (https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030),
 	// so once that takes effect for this key, disable the module by simply
 	// blanking/removing LASTFM_API_KEY from .env — no code change needed.

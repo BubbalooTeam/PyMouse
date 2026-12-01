@@ -15,10 +15,10 @@ import (
 func LoadModule(bS *client.BotStruct) {
 	middlewares.Help.RegisterHelp("LastFM")
 
-	// Deprecation note (2025-12-01): Last.fm is requiring a paid Pro plan for
+	// Deprecation note (2026-12-01): Last.fm is requiring a paid Pro plan for
 	// API keys (https://support.last.fm/t/api-keys-will-require-pro-from-1st-december/121030).
 	// To disable this module once the key stops working, just blank/remove
-	// LASTFM_API_KEY in .env — nothing else to change. See listenbrainz/ for
+	// LASTFM_API_KEY in .env, nothing else to change. See listenbrainz/ for
 	// the keyless replacement.
 	if config.LastFMAPIKey != "" {
 		bS.Handler.Handle(lfm.NowPlaying,
@@ -51,6 +51,7 @@ func LoadModule(bS *client.BotStruct) {
 			telegram.Command("lastfm", bS.Client.Username()),
 			telegram.Command("set", bS.Client.Username()),
 			telegram.Command("unset", bS.Client.Username()),
+			telegohandler.TextMatches(regexp.MustCompile(`^(?:lt)`)),
 		))
 	bS.Handler.HandleInlineQuery(lfm.DisabledInline,
 		telegohandler.InlineQueryMatches(regexp.MustCompile(`(?i)\b(lfm|lt|lastfm)\b`)))

@@ -202,7 +202,7 @@
     },
     "lastfm": {
         "invalid-username": "<b>O nome de usuário do Last.fm fornecido é inválido.</b>",
-        "disabled": "<b>😅 O módulo do Last.fm foi desativado.</b>\n\nA partir de 1º de dezembro de 2025, o Last.fm passou a exigir um plano Pro pago pra usar a API, então o bot não consegue mais usar esse serviço.\n\nUse <code>/lb</code> (ListenBrainz) ou <code>/sf</code> (stats.fm) no lugar — funcionam igualzinho e não precisam de plano pago.",
+        "disabled": "<b>O módulo do Last.fm foi desativado.</b>\n\nDesde 1º de dezembro de 2026, o Last.fm exige um plano Pro pago pra usar a API. O bot não consegue mais usar esse serviço.\n\nUse <code>/lb</code> (ListenBrainz) ou <code>/sf</code> (stats.fm) no lugar. Funcionam igual, sem precisar de plano pago.",
         "set": {
             "no-username-provided": "<b>O nome de usuário do Last.fm não foi fornecido.</b>\n\n<b>Uso:</b> <code>/set [usuário]</code>",    
             "username-set": "<b>Seu nome de usuário do Last.fm foi definido como:</b> <code>%s</code>",
