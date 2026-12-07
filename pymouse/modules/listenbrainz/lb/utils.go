@@ -63,10 +63,38 @@ func coverArtURL(m *mbidMapping) string {
 // deezerSearchResponse is the (trimmed) shape of https://api.deezer.com/search.
 type deezerSearchResponse struct {
 	Data []struct {
+		Title  string `json:"title"`
+		Artist struct {
+			Name string `json:"name"`
+		} `json:"artist"`
 		Album struct {
 			CoverBig string `json:"cover_big"` // 500x500 square cover, no letterboxing
 		} `json:"album"`
 	} `json:"data"`
+}
+
+// normalizeForMatch lowercases and trims s so two title/artist strings coming
+// from different catalogs (ListenBrainz's scrobble vs. Deezer's/iTunes's own
+// metadata) can be compared loosely instead of byte-for-byte.
+func normalizeForMatch(s string) string {
+	return strings.ToLower(strings.TrimSpace(s))
+}
+
+// looseContains reports whether a and b overlap enough to call them the same
+// title/artist: equal, or one contains the other (handles "Tabuleiro" vs.
+// "Tabuleiro (Ao Vivo)", or a single-artist Deezer/iTunes credit like
+// "Supernova" vs. a multi-artist ListenBrainz scrobble like "Supernova Ent,
+// Veigh, NandaTsunami e Ghard"). Guards against a single short common word
+// matching everything by requiring at least 3 characters.
+func looseContains(a, b string) bool {
+	a, b = normalizeForMatch(a), normalizeForMatch(b)
+	if a == "" || b == "" {
+		return false
+	}
+	if len(a) < 3 || len(b) < 3 {
+		return a == b
+	}
+	return a == b || strings.Contains(a, b) || strings.Contains(b, a)
 }
 
 // deezerCoverURL looks up artist+track on Deezer's public, keyless search API
@@ -74,19 +102,24 @@ type deezerSearchResponse struct {
 // This is the fallback for listens MusicBrainz has no mapping for — in
 // practice most of the Brazilian funk/trap catalog YTM scrobbles, which
 // Deezer's catalog covers far better than MusicBrainz does.
+//
+// Deliberately a *plain* keyword query (just "track artist"), not Deezer's
+// advanced artist:"..."/track:"..." field filters: those filters are flaky on
+// a lot of this catalog (e.g. they 0-match even an exact track: filter the
+// unfiltered search finds fine) and fail outright on multi-artist scrobble
+// strings like "Supernova Ent, Veigh, NandaTsunami e Ghard" where Deezer only
+// credits the track to "Supernova". The plain search's relevance ranking
+// handles both fine; looseContains below rejects results that drifted onto an
+// unrelated song.
 func deezerCoverURL(httpClient *http.Client, artist, track string) string {
 	if artist == "" || track == "" {
 		return ""
 	}
-	// Quoted artist:/track: filters do an exact(-ish) match instead of a loose
-	// keyword search, which is what keeps this from returning a cover for the
-	// wrong song entirely.
-	q := fmt.Sprintf(`artist:"%s" track:"%s"`, deezerEscape(artist), deezerEscape(track))
 	r, err := rapidhttp.Request(httpClient, rapidhttp.HTTPStruct{
 		Method: "GET",
 		URL:    "https://api.deezer.com/search",
 		GETParams: &rapidhttp.HTTPGetStruct{
-			Params: map[string]string{"q": q, "limit": "1"},
+			Params: map[string]string{"q": track + " " + artist, "limit": "5"},
 		},
 	})
 	if err != nil || r.StatusCode != 200 {
@@ -95,16 +128,67 @@ func deezerCoverURL(httpClient *http.Client, artist, track string) string {
 	defer r.Body.Close()
 
 	var out deezerSearchResponse
-	if err := json.NewDecoder(r.Body).Decode(&out); err != nil || len(out.Data) == 0 {
+	if err := json.NewDecoder(r.Body).Decode(&out); err != nil {
 		return ""
 	}
-	return out.Data[0].Album.CoverBig
+	for _, d := range out.Data {
+		if looseContains(d.Title, track) && looseContains(d.Artist.Name, artist) {
+			return d.Album.CoverBig
+		}
+	}
+	return ""
 }
 
-// deezerEscape drops double quotes from a search term so it can't break out
-// of the artist:"..."/track:"..." filter it's embedded in.
-func deezerEscape(s string) string {
-	return strings.ReplaceAll(s, `"`, "'")
+// itunesSearchResponse is the (trimmed) shape of
+// https://itunes.apple.com/search?entity=song.
+type itunesSearchResponse struct {
+	Results []struct {
+		ArtistName    string `json:"artistName"`
+		TrackName     string `json:"trackName"`
+		ArtworkURL100 string `json:"artworkUrl100"` // 100x100, upsized below
+	} `json:"results"`
+}
+
+// itunesArtworkSizeRe matches the "100x100bb" resolution segment iTunes
+// Search API artwork URLs always end with, so it can be swapped for a bigger
+// size (iTunes serves whatever resolution is asked for in that segment).
+var itunesArtworkSizeRe = regexp.MustCompile(`\d+x\d+bb(?:-\d+)?\.(jpg|png)$`)
+
+// itunesCoverURL looks up artist+track on Apple's public, keyless iTunes
+// Search API and returns the matched track's square artwork at 600x600, or ""
+// on no match/error. Second fallback, after Deezer: Apple's catalog is
+// comparably broad for Western pop but noticeably thinner for Brazilian
+// funk/trap, so this mostly catches what Deezer's search missed rather than
+// being the primary source.
+func itunesCoverURL(httpClient *http.Client, artist, track string) string {
+	if artist == "" || track == "" {
+		return ""
+	}
+	r, err := rapidhttp.Request(httpClient, rapidhttp.HTTPStruct{
+		Method: "GET",
+		URL:    "https://itunes.apple.com/search",
+		GETParams: &rapidhttp.HTTPGetStruct{
+			Params: map[string]string{"term": track + " " + artist, "entity": "song", "limit": "5"},
+		},
+	})
+	if err != nil || r.StatusCode != 200 {
+		return ""
+	}
+	defer r.Body.Close()
+
+	var out itunesSearchResponse
+	if err := json.NewDecoder(r.Body).Decode(&out); err != nil {
+		return ""
+	}
+	for _, res := range out.Results {
+		if res.ArtworkURL100 == "" {
+			continue
+		}
+		if looseContains(res.TrackName, track) && looseContains(res.ArtistName, artist) {
+			return itunesArtworkSizeRe.ReplaceAllString(res.ArtworkURL100, "600x600bb.$1")
+		}
+	}
+	return ""
 }
 
 // youtubeVideoIDRe matches an 11-char YouTube video ID out of any watch URL
@@ -116,7 +200,8 @@ var youtubeVideoIDRe = regexp.MustCompile(`(?:[?&]v=|youtu\.be/)([\w-]{11})`)
 // youtubeThumbnail returns the video's thumbnail URL when originURL looks
 // like a YouTube/YouTube Music watch link, "" otherwise. Last-resort fallback
 // only: YTM thumbnails are 16:9 with ugly letterboxing on the 600x250 card,
-// so this only runs when neither MusicBrainz nor Deezer have the release.
+// so this only runs when neither MusicBrainz, Deezer, nor iTunes have the
+// release.
 func youtubeThumbnail(originURL string) string {
 	m := youtubeVideoIDRe.FindStringSubmatch(originURL)
 	if len(m) < 2 {
@@ -126,12 +211,16 @@ func youtubeThumbnail(originURL string) string {
 }
 
 // resolveImage tries, in order of cost: the mbid_mapping ListenBrainz already
-// resolved, a Deezer search, and finally the source YouTube video's thumbnail.
+// resolved, a Deezer search, an iTunes search, and finally the source
+// YouTube video's thumbnail.
 func resolveImage(httpClient *http.Client, t trackMetadata) string {
 	if img := coverArtURL(t.MBIDMapping); img != "" {
 		return img
 	}
 	if img := deezerCoverURL(httpClient, t.ArtistName, t.TrackName); img != "" {
+		return img
+	}
+	if img := itunesCoverURL(httpClient, t.ArtistName, t.TrackName); img != "" {
 		return img
 	}
 	return youtubeThumbnail(t.AdditionalInfo.OriginURL)
