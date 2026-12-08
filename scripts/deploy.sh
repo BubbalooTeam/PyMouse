@@ -34,6 +34,31 @@ if ! command -v "$GO_BIN" >/dev/null 2>&1; then
     exit 1
 fi
 
+echo "==> Preparing YouTube dependencies..."
+if command -v apt-get >/dev/null 2>&1; then
+    apt-get update -qq
+    DEBIAN_FRONTEND=noninteractive apt-get install -y curl unzip ffmpeg pipx
+else
+    echo "ERROR: apt-get is required to install ffmpeg and pipx." >&2
+    exit 1
+fi
+
+pipx ensurepath >/dev/null 2>&1 || true
+export PATH="$HOME/.local/bin:/root/.local/bin:$PATH"
+
+if command -v pipx >/dev/null 2>&1; then
+    pipx install --force 'yt-dlp[default]' >/dev/null
+else
+    echo "ERROR: pipx is not available after installation." >&2
+    exit 1
+fi
+
+if [[ -x "$HOME/.local/bin/yt-dlp" ]]; then
+    ln -sf "$HOME/.local/bin/yt-dlp" /usr/local/bin/yt-dlp
+elif [[ -x "/root/.local/bin/yt-dlp" ]]; then
+    ln -sf "/root/.local/bin/yt-dlp" /usr/local/bin/yt-dlp
+fi
+
 for command_name in yt-dlp ffmpeg ffprobe; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
         echo "ERROR: '$command_name' is required by the YouTube extractor." >&2
@@ -47,8 +72,9 @@ elif [[ -x "$HOME/.deno/bin/deno" ]]; then
     DENO_BIN="$HOME/.deno/bin/deno"
     ln -sf "$DENO_BIN" /usr/local/bin/deno
 else
-    echo "ERROR: 'deno' is required by the YouTube extractor." >&2
-    exit 1
+    curl -fsSL https://deno.land/install.sh | sh
+    DENO_BIN="$HOME/.deno/bin/deno"
+    ln -sf "$DENO_BIN" /usr/local/bin/deno
 fi
 
 export PATH="$(dirname "$DENO_BIN"):/usr/local/bin:$PATH"
