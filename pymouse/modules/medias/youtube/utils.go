@@ -181,7 +181,7 @@ func ExtractVideoInfo(videoID string) (*ytdlp.ExtractedInfo, error) {
 		FormatSort("res,ext:mp4").
 		SkipDownload().
 		PrintJSON().
-		JsRuntimes("node").
+		JsRuntimes("deno").
 		RemoteComponents("ejs:npm")
 
 	if cookiePath, err := filepath.Abs("youtubeCookies.txt"); err == nil {
@@ -362,7 +362,7 @@ func DownloadByFormatID(videoID string, formatID int) (string, error) {
 			Output(template)
 	}
 
-	dl.JsRuntimes("node").
+	dl.JsRuntimes("deno").
 		RemoteComponents("ejs:npm")
 	dl.PrintJSON()
 
