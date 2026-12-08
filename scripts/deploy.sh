@@ -80,6 +80,12 @@ fi
 export PATH="$(dirname "$DENO_BIN"):/usr/local/bin:$PATH"
 echo "==> deno: $(deno --version | head -n 1); ffmpeg: $(ffmpeg -version | head -n 1); yt-dlp: $(yt-dlp --version)"
 
+if ! yt-dlp --ignore-config --js-runtimes "deno:$DENO_BIN" --remote-components ejs:npm --simulate 'https://www.youtube.com/watch?v=Wl1ptuXnls8' >/dev/null 2>&1; then
+    echo "ERROR: yt-dlp could not resolve YouTube challenges with Deno." >&2
+    exit 1
+fi
+echo "==> YouTube extraction check: OK"
+
 echo "==> HEAD: $(git -C "$INSTALL_DIR" rev-parse --short HEAD) $(git -C "$INSTALL_DIR" log -1 --format=%s)"
 
 echo "==> Verifying Go module versions..."

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"pymouse/pymouse/config"
 	"pymouse/pymouse/helpers/rapidhttp"
@@ -362,7 +363,7 @@ func DownloadByFormatID(videoID string, formatID int) (string, error) {
 			Output(template)
 	}
 
-	dl.JsRuntimes("deno").
+	dl.JsRuntimes(denoRuntime()).
 		RemoteComponents("ejs:npm")
 	dl.PrintJSON()
 
@@ -442,4 +443,16 @@ func DownloadByFormatID(videoID string, formatID int) (string, error) {
 	}
 
 	return filename, nil
+}
+
+func denoRuntime() string {
+	if path, err := exec.LookPath("deno"); err == nil {
+		return "deno:" + path
+	}
+	for _, path := range []string{"/root/.local/bin/deno", "/root/.deno/bin/deno", "/home/davi/.local/bin/deno", "/usr/local/bin/deno"} {
+		if _, err := os.Stat(path); err == nil {
+			return "deno:" + path
+		}
+	}
+	return "deno"
 }
