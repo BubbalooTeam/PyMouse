@@ -82,6 +82,30 @@ echo "==> deno: $(deno --version | head -n 1); ffmpeg: $(ffmpeg -version | head 
 
 echo "==> HEAD: $(git -C "$INSTALL_DIR" rev-parse --short HEAD) $(git -C "$INSTALL_DIR" log -1 --format=%s)"
 
+echo "==> Verifying Go module versions..."
+"$GO_BIN" mod download
+REQ_VERSION=$("$GO_BIN" list -m -f '{{.Version}}' github.com/imroc/req/v3)
+QUIC_VERSION=$("$GO_BIN" list -m -f '{{.Version}}' github.com/quic-go/quic-go)
+REQUIRED_QUIC_VERSION=$("$GO_BIN" mod graph | awk -v req="github.com/imroc/req/v3@$REQ_VERSION" '$1 == req && $2 ~ /^github.com\/quic-go\/quic-go@/ { sub(/^.*@/, "", $2); print $2; exit }')
+
+echo "==> req/v3: $REQ_VERSION; quic-go selected: $QUIC_VERSION; required: ${REQUIRED_QUIC_VERSION:-unknown}"
+
+if [[ -n "$REQUIRED_QUIC_VERSION" && "$QUIC_VERSION" != "$REQUIRED_QUIC_VERSION" ]]; then
+    echo "==> Aligning quic-go with req/v3 requirement..."
+    "$GO_BIN" get "github.com/quic-go/quic-go@$REQUIRED_QUIC_VERSION"
+    "$GO_BIN" mod tidy
+fi
+
+REQ_VERSION=$("$GO_BIN" list -m -f '{{.Version}}' github.com/imroc/req/v3)
+QUIC_VERSION=$("$GO_BIN" list -m -f '{{.Version}}' github.com/quic-go/quic-go)
+REQUIRED_QUIC_VERSION=$("$GO_BIN" mod graph | awk -v req="github.com/imroc/req/v3@$REQ_VERSION" '$1 == req && $2 ~ /^github.com\/quic-go\/quic-go@/ { sub(/^.*@/, "", $2); print $2; exit }')
+echo "==> req/v3: $REQ_VERSION; quic-go selected: $QUIC_VERSION; required: ${REQUIRED_QUIC_VERSION:-unknown}"
+
+if [[ -z "$REQUIRED_QUIC_VERSION" || "$QUIC_VERSION" != "$REQUIRED_QUIC_VERSION" ]]; then
+    echo "ERROR: quic-go is incompatible with req/v3 $REQ_VERSION." >&2
+    exit 1
+fi
+
 echo "==> Cleaning build cache (keeping module cache)..."
 "$GO_BIN" clean -cache
 
@@ -93,17 +117,6 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 echo "==> Verifying binary..."
 file "$BIN_PATH"
 test -x "$BIN_PATH"
-
-echo "==> Verifying Go module versions..."
-"$GO_BIN" mod download
-REQ_VERSION=$("$GO_BIN" list -m -f '{{.Version}}' github.com/imroc/req/v3)
-QUIC_VERSION=$("$GO_BIN" list -m -f '{{.Version}}' github.com/quic-go/quic-go)
-echo "==> req/v3: $REQ_VERSION; quic-go: $QUIC_VERSION"
-
-if [[ "$REQ_VERSION" != "v3.61.0" || "$QUIC_VERSION" != "v0.61.0" ]]; then
-    echo "ERROR: incompatible module versions. Run 'go get github.com/quic-go/quic-go@v0.61.0 && go mod tidy' locally and push go.mod/go.sum." >&2
-    exit 1
-fi
 
 echo "==> Restarting pymouse.service"
 systemctl restart pymouse
