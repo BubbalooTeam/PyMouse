@@ -34,14 +34,25 @@ if ! command -v "$GO_BIN" >/dev/null 2>&1; then
     exit 1
 fi
 
-for command_name in node npm; do
+for command_name in yt-dlp ffmpeg ffprobe; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
         echo "ERROR: '$command_name' is required by the YouTube extractor." >&2
         exit 1
     fi
 done
 
-echo "==> node: $(node --version); npm: $(npm --version)"
+if command -v deno >/dev/null 2>&1; then
+    DENO_BIN="$(command -v deno)"
+elif [[ -x "$HOME/.deno/bin/deno" ]]; then
+    DENO_BIN="$HOME/.deno/bin/deno"
+    ln -sf "$DENO_BIN" /usr/local/bin/deno
+else
+    echo "ERROR: 'deno' is required by the YouTube extractor." >&2
+    exit 1
+fi
+
+export PATH="$(dirname "$DENO_BIN"):/usr/local/bin:$PATH"
+echo "==> deno: $(deno --version | head -n 1); ffmpeg: $(ffmpeg -version | head -n 1); yt-dlp: $(yt-dlp --version)"
 
 echo "==> HEAD: $(git -C "$INSTALL_DIR" rev-parse --short HEAD) $(git -C "$INSTALL_DIR" log -1 --format=%s)"
 
@@ -56,6 +67,17 @@ CGO_ENABLED=0 GOOS=linux GOARCH=amd64 \
 echo "==> Verifying binary..."
 file "$BIN_PATH"
 test -x "$BIN_PATH"
+
+echo "==> Verifying Go module versions..."
+"$GO_BIN" mod download
+REQ_VERSION=$("$GO_BIN" list -m -f '{{.Version}}' github.com/imroc/req/v3)
+QUIC_VERSION=$("$GO_BIN" list -m -f '{{.Version}}' github.com/quic-go/quic-go)
+echo "==> req/v3: $REQ_VERSION; quic-go: $QUIC_VERSION"
+
+if [[ "$REQ_VERSION" != "v3.61.0" || "$QUIC_VERSION" != "v0.61.0" ]]; then
+    echo "ERROR: incompatible module versions. Run 'go get github.com/quic-go/quic-go@v0.61.0 && go mod tidy' locally and push go.mod/go.sum." >&2
+    exit 1
+fi
 
 echo "==> Restarting pymouse.service"
 systemctl restart pymouse
