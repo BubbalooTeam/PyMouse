@@ -178,33 +178,49 @@ func MP3getSize(duration float64) int64 {
 }
 
 func ExtractVideoInfo(videoID string) (*ytdlp.ExtractedInfo, error) {
-	dl := ytdlp.New().
-		FormatSort("res,ext:mp4").
-		SkipDownload().
-		PrintJSON().
-		JsRuntimes("deno").
-		RemoteComponents("ejs:npm")
+	url := fmt.Sprintf("https://www.youtube.com/watch?v=%s", videoID)
 
-	if cookiePath, err := filepath.Abs("youtubeCookies.txt"); err == nil {
-		if _, err := os.Stat(cookiePath); err == nil {
-			dl = dl.Cookies(cookiePath)
+	newCommand := func() *ytdlp.Command {
+		dl := ytdlp.New().
+			FormatSort("res,ext:mp4").
+			SkipDownload().
+			PrintJSON().
+			JsRuntimes(denoRuntime()).
+			RemoteComponents("ejs:npm")
+
+		if cookiePath, err := filepath.Abs("youtubeCookies.txt"); err == nil {
+			if _, err := os.Stat(cookiePath); err == nil {
+				dl = dl.Cookies(cookiePath)
+			}
 		}
+
+		return dl
 	}
 
-	run, err := dl.Run(
-		context.TODO(),
-		fmt.Sprintf("https://www.youtube.com/watch?v=%s", videoID),
-	)
-	if err != nil {
-		return nil, fmt.Errorf("failed to process video informations: %v", err)
+	for attempt := 0; attempt < 2; attempt++ {
+		dl := newCommand()
+		if attempt == 1 {
+			dl = dl.ExtractorArgs("youtube:player_client=web_safari,web,android")
+		}
+
+		run, err := dl.Run(context.TODO(), url)
+		if err == nil {
+			video, extractErr := run.GetExtractedInfo()
+			if extractErr == nil && len(video) > 0 {
+				return video[0], nil
+			}
+			if extractErr != nil {
+				err = extractErr
+			}
+		}
+
+		logrus.WithFields(logrus.Fields{
+			"attempt":  attempt + 1,
+			"video_id": videoID,
+		}).WithError(err).Warn("failed to extract YouTube video information")
 	}
 
-	video, err := run.GetExtractedInfo()
-	if err != nil || len(video) == 0 {
-		return nil, fmt.Errorf("failed to extract video informations.")
-	}
-
-	return video[0], nil
+	return nil, fmt.Errorf("failed to process video informations: yt-dlp could not obtain playable formats")
 
 }
 
