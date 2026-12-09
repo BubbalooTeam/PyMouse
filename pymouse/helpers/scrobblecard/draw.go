@@ -539,8 +539,8 @@ func processArtists(artistName string) (string, bool) {
 }
 
 // faceSupportsText reports whether every rune in s has a glyph in face. This
-// keeps accented Latin (very common in track titles) on SF Pro Rounded instead
-// of unnecessarily falling back to a pan-Unicode font.
+// keeps accented Latin (very common in track titles) on Poppins instead of
+// unnecessarily falling back to a pan-Unicode font.
 func faceSupportsText(face font.Face, s string) bool {
 	ot, ok := face.(*opentype.Face)
 	if !ok || ot == nil {
@@ -619,8 +619,8 @@ func drawNewCard(
 	squareCover bool,
 ) {
 	const (
-		sfBoldPath  = "fonts/SF-Pro-Rounded-Bold.otf"
-		sfHeavyPath = "fonts/SF-Pro-Rounded-Heavy.otf"
+		titleBoldPath  = "fonts/poppins-bold.ttf"
+		titleHeavyPath = "fonts/poppins-black.ttf"
 	)
 
 	sx := cardScaleX
@@ -634,12 +634,12 @@ func drawNewCard(
 	dc.DrawRectangle(0, 0, CardWidth, CardHeight)
 	dc.Fill()
 
-	// 2. Fonts: SF Pro Rounded Heavy (93% opacity) & Bold (38% opacity for status).
+	// 2. Fonts: Poppins Black (93% opacity) & Bold (38% opacity for status).
 	// Sizes are the original 600x250 design values scaled to the output.
-	heavyUser := loadFont(sfHeavyPath, 21*sx)
-	boldStatus := loadFont(sfBoldPath, 16*sx)
-	heavyTitle := loadFont(sfHeavyPath, 23*sx)
-	heavyArtists := loadFont(sfHeavyPath, 16.5*sx)
+	heavyUser := loadFont(titleHeavyPath, 21*sx)
+	boldStatus := loadFont(titleBoldPath, 16*sx)
+	heavyTitle := loadFont(titleHeavyPath, 23*sx)
+	heavyArtists := loadFont(titleHeavyPath, 16.5*sx)
 
 	var uniTitle, uniSub, cjkTitle, cjkSub font.Face
 	if fonts.Unicode != "" {
@@ -701,7 +701,7 @@ func drawNewCard(
 	// Supernova ENT conditional extraction.
 	displayArtists, showSupernova := processArtists(artistName)
 
-	// Track title (below cover, x=43, y=209, SF Pro Rounded Heavy 93%).
+	// Track title (below cover, x=43, y=209, Poppins Black 93%).
 	dc.SetRGBA255(255, 255, 255, 237)
 	dc.SetFontFace(pickFace(songName, heavyTitle, uniTitle, cjkTitle))
 	dc.DrawString(truncate(dc, songName, 524*sx), 43*sx, 209*sy)
@@ -760,7 +760,7 @@ func drawCoverArt(dc *gg.Context, img image.Image, x, y, w, h, radius float64, c
 
 // drawAvatarInitial renders the fallback avatar used when the user has no
 // profile photo: a translucent rounded tile (same tint as the empty album
-// placeholder) with the first initial centred in SF Pro Rounded.
+// placeholder) with the first initial centred in Poppins Black.
 func drawAvatarInitial(
 	dc *gg.Context,
 	username string,
@@ -773,7 +773,7 @@ func drawAvatarInitial(
 
 	initial := avatarInitial(username)
 	initialSize := size * 0.48
-	face := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", initialSize)
+	face := loadFont("fonts/poppins-black.ttf", initialSize)
 
 	var uniFace, cjkFace font.Face
 	if fonts.Unicode != "" {

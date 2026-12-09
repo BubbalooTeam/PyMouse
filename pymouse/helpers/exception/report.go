@@ -21,13 +21,22 @@ func ID() string {
 
 func Report(ctx *telegohandler.Context, update telego.Update, err error) error {
 	id := ID()
-	logrus.WithError(err).Errorf("exceptionid=%s command=%s user_id=%d", id, command(update), update.Message.From.ID)
+	var userID int64
+	if update.Message != nil {
+		userID = update.Message.From.ID
+	}
+	logrus.WithError(err).Errorf("exceptionid=%s command=%s user_id=%d", id, command(update), userID)
 	_, sendErr := ctx.Bot().SendMessage(ctx, &telego.SendMessageParams{
 		ChatID: telegoutil.ID(config.LogChannelID),
 		Text:   fmt.Sprintf("exceptionid=%s command=%s error=%v", id, command(update), err),
 	})
 	if sendErr != nil {
 		logrus.WithError(sendErr).Errorf("exceptionid=%s failed to send log channel report", id)
+	}
+	// No message to reply into (e.g. a future callback-query/inline caller):
+	// the admin log channel already has the details above.
+	if update.Message == nil {
+		return sendErr
 	}
 	_, sendErr = ctx.Bot().SendMessage(ctx, &telego.SendMessageParams{
 		ChatID: telegoutil.ID(update.Message.Chat.ID),
