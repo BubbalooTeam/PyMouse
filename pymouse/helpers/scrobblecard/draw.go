@@ -93,16 +93,6 @@ func NormalizeStyle(style string) CardStyle {
 	}
 }
 
-// StatusEmoji returns the caption icon for a track card: none while it is
-// playing now (the card itself says "is listening"), and a clock for the last
-// scrobble.
-func StatusEmoji(now bool) string {
-	if now {
-		return ""
-	}
-	return "🕒"
-}
-
 func loadFont(path string, size float64) font.Face {
 	b, err := assets.ReadFile(path)
 	if err != nil {
