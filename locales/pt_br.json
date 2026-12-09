@@ -142,10 +142,10 @@
                 "lastfm": "O módulo LastFM permite que você integre sua conta do Last.fm para compartilhar suas atividades musicais com seus amigos. Você pode definir seu nome de usuário do Last.fm e, em seguida, usar comandos para mostrar o que está ouvindo atualmente ou o que ouviu recentemente. O bot fornecerá informações detalhadas sobre as músicas, incluindo o artista, o título e a contagem de vezes que você ouviu cada faixa.\n\n<b>Comandos principais:</b>\n- /set [usuário]: Define seu nome de usuário do Last.fm para integração com o bot.\n- /lfm | /lt | /lastfm | lt: Mostra a música que você está ouvindo atualmente, juntamente com informações relevantes."
             },
             "listenbrainz": {
-                "listenbrainz": "O módulo ListenBrainz permite que você integre sua conta do ListenBrainz para compartilhar suas atividades musicais com seus amigos. Você pode definir seu nome de usuário do ListenBrainz e, em seguida, usar comandos para mostrar o que está ouvindo atualmente ou o que ouviu recentemente.\n\n<b>Comandos principais:</b>\n- /lbset [usuário]: Define seu nome de usuário do ListenBrainz para integração com o bot.\n- /lb | /listenbrainz: Mostra a música que você está ouvindo atualmente, juntamente com informações relevantes."
+                "listenbrainz": "O módulo ListenBrainz permite que você integre sua conta do ListenBrainz para compartilhar suas atividades musicais com seus amigos. Você pode definir seu nome de usuário do ListenBrainz e, em seguida, usar comandos para mostrar o que está ouvindo atualmente ou o que ouviu recentemente.\n\n<b>Comandos principais:</b>\n- /set lb [usuário]: Define seu nome de usuário do ListenBrainz para integração com o bot.\n- /unset lb: Remove seu nome de usuário do ListenBrainz.\n- /lb | /listenbrainz: Mostra a música que você está ouvindo atualmente, juntamente com informações relevantes."
             },
             "statsfm": {
-                "statsfm": "O módulo stats.fm permite que você integre sua conta do stats.fm (rastreamento de Spotify) para compartilhar suas atividades musicais com seus amigos. Você pode definir seu ID personalizado do stats.fm e, em seguida, usar comandos para mostrar o que está ouvindo atualmente, o que ouviu recentemente, quantas vezes já ouviu cada faixa e seu ranking de mais ouvidas.\n\n<b>Comandos principais:</b>\n- /sfset [usuário]: Define seu ID do stats.fm para integração com o bot.\n- /sf | /statsfm: Mostra a música que você está ouvindo atualmente, juntamente com informações relevantes.\n- /sftop: Mostra suas músicas, artistas, álbuns ou gêneros mais ouvidos, com botões para trocar o período (hoje, 7 dias, 4 semanas, 6 meses, sempre)."
+                "statsfm": "O módulo stats.fm permite que você integre sua conta do stats.fm (rastreamento de Spotify) para compartilhar suas atividades musicais com seus amigos. Você pode definir seu ID personalizado do stats.fm e, em seguida, usar comandos para mostrar o que está ouvindo atualmente, o que ouviu recentemente, quantas vezes já ouviu cada faixa e seu ranking de mais ouvidas.\n\n<b>Comandos principais:</b>\n- /set sf [usuário]: Define seu ID do stats.fm para integração com o bot.\n- /unset sf: Remove seu ID do stats.fm.\n- /sf | /statsfm: Mostra a música que você está ouvindo atualmente, juntamente com informações relevantes.\n- /sftop: Mostra suas músicas, artistas, álbuns ou gêneros mais ouvidos, com botões para trocar o período (hoje, 7 dias, 4 semanas, 6 meses, sempre)."
             },
             "medias": {
                 "medias": "O módulo de Mídias permite que você baixe vídeos e músicas de várias plataformas populares, como YouTube e TikTok. Facilmente, você pode solicitar o download de conteúdo multimídia diretamente no chat. O bot cuidará do processo de download e enviará o arquivo para você assim que estiver pronto.",
@@ -234,14 +234,14 @@
     "listenbrainz": {
         "invalid-username": "<b>O nome de usuário do ListenBrainz fornecido é inválido.</b>",
         "set": {
-            "no-username-provided": "<b>O nome de usuário do ListenBrainz não foi fornecido.</b>\n\n<b>Uso:</b> <code>/lbset [usuário]</code>",
+            "no-username-provided": "<b>O nome de usuário do ListenBrainz não foi fornecido.</b>\n\n<b>Uso:</b> <code>/set lb [usuário]</code>",
             "username-set": "<b>Seu nome de usuário do ListenBrainz foi definido como:</b> <code>%s</code>",
             "username-unset": "<b>Seu nome de usuário do ListenBrainz foi removido.</b>",
             "no-username-set": "<b>Você não definiu um nome de usuário do ListenBrainz.</b>"
         },
         "nowplaying": {
             "is-listening": "Está ouvindo",
-            "no-username-set": "<b>Você não definiu um nome de usuário do ListenBrainz.</b>\n\n<b>Uso:</b> <code>/lbset [usuário]</code>",
+            "no-username-set": "<b>Você não definiu um nome de usuário do ListenBrainz.</b>\n\n<b>Uso:</b> <code>/set lb [usuário]</code>",
             "no-scrobbles": "<b>Nenhuma música foi ouvida pelo usuário.</b>",
             "was-listening": "Estava ouvindo",
             "error": "<b>Ocorreu um erro ao obter as informações de reprodução do usuário.</b>"
@@ -261,14 +261,14 @@
     "statsfm": {
         "invalid-username": "<b>O nome de usuário do stats.fm fornecido é inválido.</b>",
         "set": {
-            "no-username-provided": "<b>O nome de usuário do stats.fm não foi fornecido.</b>\n\n<b>Uso:</b> <code>/sfset [usuário]</code>",
+            "no-username-provided": "<b>O nome de usuário do stats.fm não foi fornecido.</b>\n\n<b>Uso:</b> <code>/set sf [usuário]</code>",
             "username-set": "<b>Seu nome de usuário do stats.fm foi definido como:</b> <code>%s</code>",
             "username-unset": "<b>Seu nome de usuário do stats.fm foi removido.</b>",
             "no-username-set": "<b>Você não definiu um nome de usuário do stats.fm.</b>"
         },
         "nowplaying": {
             "is-listening": "Está ouvindo",
-            "no-username-set": "<b>Você não definiu um nome de usuário do stats.fm.</b>\n\n<b>Uso:</b> <code>/sfset [usuário]</code>",
+            "no-username-set": "<b>Você não definiu um nome de usuário do stats.fm.</b>\n\n<b>Uso:</b> <code>/set sf [usuário]</code>",
             "no-scrobbles": "<b>Nenhuma música foi ouvida pelo usuário.</b>",
             "userplaycount": " pela %dª vez",
             "was-listening": "Estava ouvindo",
@@ -286,7 +286,7 @@
             "not-yours": "Esse card não é seu."
         },
         "top": {
-            "no-username-set": "<b>Você não definiu um nome de usuário do stats.fm.</b>\n\n<b>Uso:</b> <code>/sftop</code> (defina um primeiro com <code>/sfset [usuário]</code>)",
+            "no-username-set": "<b>Você não definiu um nome de usuário do stats.fm.</b>\n\n<b>Uso:</b> <code>/sftop</code> (defina um primeiro com <code>/set sf [usuário]</code>)",
             "no-data": "<b>Nenhuma música foi ouvida nesse período.</b>",
             "error": "<b>Ocorreu um erro ao obter seu ranking.</b>",
             "category": {

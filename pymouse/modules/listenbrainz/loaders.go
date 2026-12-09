@@ -5,7 +5,6 @@ import (
 	"pymouse/pymouse/helpers/telegram"
 	"pymouse/pymouse/middlewares"
 	"pymouse/pymouse/modules/listenbrainz/lb"
-	"pymouse/pymouse/modules/listenbrainz/set"
 	"regexp"
 
 	"github.com/mymmrac/telego/telegohandler"
@@ -22,8 +21,8 @@ func LoadModule(bS *client.BotStruct) {
 			telegram.Command("listenbrainz", bS.Client.Username()),
 			telegohandler.TextMatches(regexp.MustCompile(`^(?:lb)`)),
 		))
-	bS.Handler.Handle(set.SetUser, telegram.Command("lbset", bS.Client.Username()))
-	bS.Handler.Handle(set.UnsetUser, telegram.Command("lbunset", bS.Client.Username()))
+	// Account linking/unlinking is handled via /set lb <username> and /unset lb
+	// in the shared /set and /unset dispatcher.
 	// "+" expands the now-playing card into the last 5 listens; "back"
 	// restores it. Both are owner-only (validated inside the handlers).
 	bS.Handler.Handle(lb.ExpandRecent, telegohandler.CallbackDataMatches(regexp.MustCompile(`^lb_recent\|(\d+)$`)))

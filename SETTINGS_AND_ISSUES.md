@@ -1,0 +1,120 @@
+# Resumo Detalhado das Alterações (Settings, Comandos `/set` e Erros)
+
+Este documento reúne todas as alterações implementadas até o momento no fork para o menu `/settings`, configurações funcionais por usuário, unificação dos comandos `/set` / `/unset` e tratamento de exceções.
+
+---
+
+## 1. Menu `/settings` e Persistência no MongoDB
+
+### Modelo de dados e repositório
+- **`pymouse/database/models/users.go`**
+  - Adicionado `Settings UserSettings` em `UsersInformations` (`bson:"settings,omitempty"`).
+  - Criado `UserSettings` com:
+    - `NowListening NowListeningSettings`:
+      - `Style string` (`style`: `"new"`, `"new-2"` ou `"old"`)
+    - `Misc MiscSettings`:
+      - `RedirectLastFMToListenBrainz bool` (`redirect_lastfm_to_listenbrainz`)
+      - `RedirectLastFMToStatsFM bool` (`redirect_lastfm_to_statsfm`)
+- **`pymouse/database/repositories/settings.go`**
+  - Funções de leitura e gravação por `user_id` no MongoDB (via `UpdateOne` com `$set` e `upsert`):
+    - `GetNowListeningSettings`, `SetNowListeningSettings`, `SetNowListeningStyle` (com padrão `"new"`).
+    - `GetMiscSettings`, `ToggleRedirectLastFMToListenBrainz`, `ToggleRedirectLastFMToStatsFM` (os dois redirecionamentos são mutuamente exclusivos: ativar um desativa o outro).
+
+### Interface do menu `/settings`
+- **`pymouse/modules/pm_menu/loaders.go`**
+  - Registrado o comando `/settings` (`settings.SettingsMessage`) e callbacks `settings|*` (`settings.SettingsCallback`).
+- **`pymouse/modules/pm_menu/settings/handlers.go`**
+  - Texto principal atualizado com a apresentação do bot (`qqqcriolo`), comandos principais (`/start`, `/help`, `/lang`) e prefixos (`!` ou `/`).
+  - Navegação inline:
+    - Raiz: `Modules`, `🌐 Language` (`LangMenu|SettingsBack|LangMenu`, reutilizando o menu de idiomas de `localization` e retornando ao `/settings` pelo callback `SettingsBack`)
+    - `Modules`: `Now Listening`, `Misc`, `‹ Back`
+    - `Now Listening`:
+      - `Style: New | New-2 | Old` (`settings|style`)
+      - `‹ Back` (`settings|modules`)
+    - `Style`: `New`, `New-2`, `Old` (com indicador `✓` no ativo) e `‹ Back`
+    - `Misc`:
+      - `🟢/🔴 Redirect LT Calls to LB` (`settings|misc|lfm-lb`)
+      - `🟢/🔴 Redirect LT Calls to SF` (`settings|misc|lfm-sf`)
+      - `‹ Back` (`settings|modules`)
+  - Tratamento para evitar erro quando o usuário clica no estilo já selecionado (`message is not modified`).
+
+---
+
+## 2. Aplicação Real das Configurações de *Now Listening*
+
+### Renderização de estilos e legenda de status
+- **`pymouse/helpers/scrobblecard/draw.go`**
+  - Adicionado `CardStyle` (`StyleNew = "new"`, `StyleNew2 = "new-2"`, `StyleOld = "old"`), `NormalizeStyle` e `DrawScrobbleWithStyle(...)`:
+    - **`New`** (padrão): fundo com capa desfocada progressiva e capa panorâmica 306×148.
+    - **`New-2`**: mesmo layout/fundo do `New`, mudando apenas a capa para um quadrado 148×148 alinhado à esquerda na mesma posição; a imagem é encaixada (`contain`) sem corte central.
+    - **`Old`**: layout legado (capa quadrada 200×200 com moldura sutil), agora também com fundo de capa desfocada em vez do fundo cinza sólido.
+  - Adicionado `StatusEmoji(now bool) string`, retornando `""` quando está ouvindo no momento (`now == true`, sem o ícone de fones) e `"🕒"` quando foi o último scrobble (`now == false`). A antiga opção `EmojiStatus` foi removida.
+
+### Integração nos módulos de música
+Todos os fluxos de *Now Playing* (comando, callback `BackToNowPlaying` e modo inline) agora consultam `repositories.GetNowListeningSettings(userID)`, aplicam `DrawScrobbleWithStyle` com `settings.Style` e preenchem `Caption` com `scrobblecard.StatusEmoji(trackInfo.Now)`:
+- **Last.fm**: `pymouse/modules/lastfm/lfm/handlers.go`, `callbacks.go`, `inline.go`
+- **ListenBrainz**: `pymouse/modules/listenbrainz/lb/handlers.go`, `callbacks.go`, `inline.go`
+- **stats.fm**: `pymouse/modules/statsfm/sf/handlers.go`, `callbacks.go`, `inline.go`
+
+---
+
+## 3. Redirecionamento de Chamadas Last.fm (`lt → lb` / `lt → sf`)
+
+- **`pymouse/modules/lastfm/loaders.go`**
+  - `nowPlaying` e `nowPlayingInline` são usados mesmo quando `LASTFM_API_KEY` está vazia, verificando `repositories.GetMiscSettings(userID)` antes de cair no aviso de módulo desativado (`lfm.Disabled` / `lfm.DisabledInline`):
+    - Se `RedirectLastFMToListenBrainz` estiver ativo, executam `lb.NowPlaying` / `lb.NowPlayingInline`.
+    - Se `RedirectLastFMToStatsFM` estiver ativo, executam `sf.NowPlaying` / `sf.NowPlayingInline`.
+    - Caso contrário, seguem no fluxo padrão do Last.fm (ou `lfm.Disabled` / `lfm.DisabledInline` se não houver chave configurada).
+- **`pymouse/modules/listenbrainz/loaders.go`**
+  - Removido o redirecionamento indevido `RedirectListenBrainzToStatsFM` que quebrava a compilação; `/lb` e `/listenbrainz` chamam `lb.NowPlaying` diretamente.
+
+---
+
+## 4. Unificação dos Comandos `/set` e `/unset` (`lb` e `sf`)
+
+Substituídos os comandos separados `/lbset`, `/lbunset`, `/sfset` e `/sfunset` por subargumentos em `/set` e `/unset`:
+
+- **Novo uso:**
+  - `/set lb <username>` (ou `/set listenbrainz <username>`) → vincula conta ListenBrainz
+  - `/unset lb` (ou `/unset listenbrainz`) → remove conta ListenBrainz
+  - `/set sf <username>` (ou `/set statsfm <username>`) → vincula conta stats.fm
+  - `/unset sf` (ou `/unset statsfm`) → remove conta stats.fm
+  - `/set <username>` e `/unset` → mantém o comportamento do Last.fm (ou aviso de módulo desativado se `LASTFM_API_KEY` estiver vazia).
+- **Arquivos alterados:**
+  - `pymouse/modules/lastfm/loaders.go`: dispatcher unificado `setUser` e `unsetUser` para `/set` e `/unset` (funciona para `lb` e `sf` mesmo sem `LASTFM_API_KEY`).
+  - `pymouse/modules/listenbrainz/set/handlers.go`: adicionado `SetUserWithQuery(ctx, update, rawQuery)`.
+  - `pymouse/modules/statsfm/set/handlers.go`: adicionado `SetUserWithQuery(ctx, update, rawQuery)`.
+  - `pymouse/modules/listenbrainz/loaders.go`: removidos os handlers `/lbset` e `/lbunset`.
+  - `pymouse/modules/statsfm/loaders.go`: removidos os handlers `/sfset` e `/sfunset`.
+  - `pymouse/modules/listenbrainz/lb/inline.go` e `pymouse/modules/statsfm/sf/inline.go`: comentários atualizados.
+  - `locales/en_us.json` e `locales/pt_br.json`: textos de ajuda, uso e erros atualizados de `/lbset` / `/sfset` para `/set lb` / `/set sf` (e menção a `/unset lb` / `/unset sf`).
+
+---
+
+## 5. Outras Alterações Presentes na Branch
+
+- **`main.go`**: substituída a chamada externa `exec.Command("uname", "-sr")` por `fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH)` para compatibilidade multiplataforma (incluindo Windows).
+- **`pymouse/modules/listenbrainz/set/handlers.go` e `pymouse/modules/statsfm/set/handlers.go`**: recuperação de `panic` com geração de `exceptionid` via `exception.Report` (envio de detalhes ao `LOG_CHANNEL_ID` e retorno amigável ao usuário).
+
+---
+
+## 6. Verificação
+
+- `go build ./...`: compilação concluída sem erros.
+- `go test ./...`: executado sem falhas (sem suíte de testes unitários pré-existente nos pacotes).
+
+---
+
+## 7. Ajustes Visuais do Card *Now Playing*
+
+- **Tamanho de saída**: todos os cards de *Now Playing* passam a ser renderizados em **1600x750** (`scrobblecard.CardWidth` / `CardHeight`). O layout original de 600x250 é usado como espaço lógico, mas os eixos são mapeados de forma independente (`cardScaleX = 1600/600`, `cardScaleY = 750/250`), então cada elemento mantém exatamente a mesma posição relativa do design original (nada mais fica deslocado). As dimensões de `InlineQueryResultPhoto` (`PhotoWidth` / `PhotoHeight`) em Last.fm, ListenBrainz e stats.fm usam essas constantes.
+- **Título da música**: renderizado em **SF Pro Rounded Heavy**. O fallback de fonte agora verifica se a fonte realmente possui o glifo (via `opentype.Face.GlyphBounds`), então títulos com acentos (ex.: “São Paulo”) permanecem em SF Pro Rounded em vez de cair no Noto Sans.
+- **Status “está ouvindo”**: renderizado em **SF Pro Rounded Bold**, todo em minúsculas e sem ponto final (normalizado em `drawNewCard`).
+- **Legenda do Telegram**: o ícone de fones (🎧) foi removido do `StatusEmoji`; quando a faixa está tocando agora a legenda fica vazia, e o relógio (🕒) permanece apenas para o último scrobble.
+- **Avatar sem foto**: fallback no estilo Telegram, com a inicial do usuário centralizada em **SF Pro Rounded Heavy** sobre um tile arredondado translúcido com o **mesmo tom do placeholder do álbum** (`RGBA(255, 255, 255, 22)`), em vez do ícone de pessoa. A inicial é centralizada pela **caixa de tinta do glifo** (`font.BoundString`), não pela largura de avanço, então letras como “L” ficam opticamente no meio do tile. A antiga paleta colorida por hash do username (`avatarPalette` / `avatarColor`) foi removida.
+- **Texto dos artistas**: passou a usar a **mesma cor do status “está ouvindo”** (`RGBA(255, 255, 255, 97)`), em vez do branco forte do título (`RGBA(255, 255, 255, 237)`).
+- **Selo Supernova**: agora é um **SVG** (`pymouse/assets/icons/supernova/supernova.svg`, embutido via `//go:embed icons`) desenhado em `pymouse/helpers/scrobblecard/svg.go`, e só aparece quando o nome dos artistas contém **“Supernova Ent”** em qualquer caixa (`(?i)\bsupernova\s+ent\b`). O texto “Supernova” deixou de ser desenhado no canto direito. O tamanho acompanha o eixo vertical (`21` unidades do design, ancorado em `(567, 226)`), ficando com largura equivalente à do texto original no card de 1600x750.
+- **Estilo `New-2`**: passou a ser igual ao `New` (mesmo fundo, tipografia, avatar e selo), mudando apenas a capa: quadrado **148x148** no lugar do retângulo 306x148, alinhado à esquerda na mesma posição (43, 35 no espaço lógico de 600x250). A imagem usa encaixe (`contain`, via `imaging.Fit`) em vez de corte central (`imaging.Fill`), com um leve fundo no espaço restante.
+- **Estilo `Old`**: deixou de ser um card cinza sólido; agora usa o mesmo fundo de capa desfocada dos demais estilos, mantendo o layout legado (capa 200x200 com moldura). Como o `Old` preserva o desenho antigo, ele continua usando escala **uniforme** (`legacyScale`) centralizada na vertical para não distorcer as proporções.
+- **Settings**: a opção **`Emoji Status`** foi removida do menu `Now Listening` por não ter efeito relevante; o submenu agora contém apenas `Style` e `‹ Back`. O campo `EmojiStatus` do modelo, o repositório `ToggleNowListeningEmoji` e o callback `settings|emoji` também foram removidos.
+- **`.gitignore`**: adicionada a exceção `!/pymouse/` para que arquivos novos dentro de `pymouse/` possam ser adicionados em sistemas de arquivos case-insensitive (Windows), onde a regra `/PyMouse` (binário compilado) também casava com a pasta do código.

@@ -74,11 +74,17 @@ func NowPlayingInline(ctx *telegohandler.Context, query telego.InlineQuery) erro
 	}
 	listeningText := getListeningText(trackInfo, l)
 
+	settings := repositories.GetNowListeningSettings(query.From.ID)
+
 	// Generate the same card image the /lfm command sends, then host it on
 	// R2 so it can be used as an inline photo result.
-	imgPath, derr := scrobblecard.DrawScrobble(
+	imgPath, derr := scrobblecard.DrawScrobbleWithOptions(
 		grab.NewClient(), scrobblecard.ScrobbleDir("lastfm"), imageURL, trackInfo.Track, trackInfo.Artist,
 		username, listeningText, trackInfo.Loved, "icons/lastfm/loved.png", l("lastfm.nowplaying.loved"), fontSet(),
+		scrobblecard.CardOptions{
+			Style:  scrobblecard.CardStyle(settings.Style),
+			Avatar: scrobblecard.FetchAvatarForStyle(ctx, bot, query.From.ID, settings.Style),
+		},
 	)
 	if derr != nil {
 		logrus.Errorf("[lastfm-inline] DrawScrobble failed: %v", derr)
@@ -107,10 +113,11 @@ func NowPlayingInline(ctx *telegohandler.Context, query telego.InlineQuery) erro
 				ID:           "lfm-nowplaying",
 				PhotoURL:     photoURL,
 				ThumbnailURL: photoURL,
-				PhotoWidth:   600,
-				PhotoHeight:  250,
+				PhotoWidth:   scrobblecard.CardWidth,
+				PhotoHeight:  scrobblecard.CardHeight,
 				Title:        "🎵 " + trackInfo.Track,
 				Description:  trackInfo.Artist,
+				Caption:      scrobblecard.StatusEmoji(trackInfo.Now),
 				ReplyMarkup:  &telego.InlineKeyboardMarkup{InlineKeyboard: rows},
 			},
 		},

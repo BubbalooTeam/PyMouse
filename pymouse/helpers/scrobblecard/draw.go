@@ -10,8 +10,12 @@ import (
 	"image"
 	"image/color"
 	"image/jpeg"
+	"math"
 	"os"
+	"regexp"
 	"strconv"
+	"strings"
+	"unicode"
 
 	"pymouse/pymouse/assets"
 	"pymouse/pymouse/config"
@@ -45,6 +49,58 @@ type RecentEntry struct {
 	Artist string
 	Now    bool // currently playing -> labeled with nowLabel instead of a number
 	Loved  bool // prefixed with a heart glyph
+}
+
+// CardStyle controls the visual treatment of now-listening cards.
+// New is intentionally the default so existing callers get the new design.
+type CardStyle string
+
+const (
+	StyleNew  CardStyle = "new"
+	StyleNew2 CardStyle = "new-2"
+	StyleOld  CardStyle = "old"
+)
+
+// Output size of every now-playing card. The original design is expressed in
+// 600x250 logical units; CardWidth/CardHeight only scale it up for a crisp
+// Telegram render.
+const (
+	CardWidth  = 1600
+	CardHeight = 750
+
+	designWidth  = 600.0
+	designHeight = 250.0
+
+	// The new layout maps x and y independently so every element keeps the
+	// exact relative position it had in the original 600x250 design.
+	cardScaleX = float64(CardWidth) / designWidth
+	cardScaleY = float64(CardHeight) / designHeight
+
+	// The legacy Old style is still drawn with one uniform scale (centered),
+	// so its proportions are not distorted.
+	legacyScale   = cardScaleX
+	legacyOffsetY = (float64(CardHeight) - designHeight*legacyScale) / 2
+)
+
+func NormalizeStyle(style string) CardStyle {
+	switch CardStyle(style) {
+	case StyleNew2:
+		return StyleNew2
+	case StyleOld:
+		return StyleOld
+	default:
+		return StyleNew
+	}
+}
+
+// StatusEmoji returns the caption icon for a track card: none while it is
+// playing now (the card itself says "is listening"), and a clock for the last
+// scrobble.
+func StatusEmoji(now bool) string {
+	if now {
+		return ""
+	}
+	return "🕒"
 }
 
 func loadFont(path string, size float64) font.Face {
@@ -184,7 +240,7 @@ func containsCJK(s string) bool {
 	return false
 }
 
-// DrawScrobble renders the 600x250 now-playing card: cover art (or a blurred
+// DrawScrobble renders the now-playing card: cover art (or a blurred
 // version of it as background), username, listening status, song/artist, and
 // an optional "loved" row.
 //
@@ -206,10 +262,63 @@ func DrawScrobble(
 	lovedText string,
 	fonts Fonts,
 ) (string, error) {
-	dc := gg.NewContext(600, 250)
+	return DrawScrobbleWithStyle(glabClient, downloadDir, imgURL, songName, artistName, username, listening, loved, heartIconPath, lovedText, fonts, StyleNew)
+}
+
+// CardOptions configures style and optional user avatar for now-listening cards.
+type CardOptions struct {
+	Style  CardStyle
+	Avatar image.Image
+}
+
+// DrawScrobbleWithStyle is the style-aware entry point. Each style is kept
+// behind this boundary so layout/colour/typography can evolve independently
+// without changing the Last.fm, ListenBrainz, or stats.fm callers.
+func DrawScrobbleWithStyle(
+	glabClient *grab.Client,
+	downloadDir string,
+	imgURL string,
+	songName string,
+	artistName string,
+	username string,
+	listening string,
+	loved bool,
+	heartIconPath string,
+	lovedText string,
+	fonts Fonts,
+	style CardStyle,
+) (string, error) {
+	return DrawScrobbleWithOptions(glabClient, downloadDir, imgURL, songName, artistName, username, listening, loved, heartIconPath, lovedText, fonts, CardOptions{Style: style})
+}
+
+// DrawScrobbleWithOptions renders the card using the provided CardOptions.
+func DrawScrobbleWithOptions(
+	glabClient *grab.Client,
+	downloadDir string,
+	imgURL string,
+	songName string,
+	artistName string,
+	username string,
+	listening string,
+	loved bool,
+	heartIconPath string,
+	lovedText string,
+	fonts Fonts,
+	opts CardOptions,
+) (string, error) {
+	dc := gg.NewContext(CardWidth, CardHeight)
+
+	resolvedStyle := NormalizeStyle(string(opts.Style))
 
 	// background
-	dc.SetRGB255(18, 18, 18)
+	switch resolvedStyle {
+	case StyleOld:
+		dc.SetRGB255(25, 25, 25)
+	case StyleNew2:
+		dc.SetRGB255(12, 20, 30)
+	default:
+		dc.SetRGB255(18, 18, 18)
+	}
 	dc.Clear()
 
 	if err := os.MkdirAll(downloadDir, 0755); err != nil {
@@ -228,18 +337,47 @@ func DrawScrobble(
 	}
 	imgPath := resp.Filename
 
-	// album art
+	// New and New-2 share the same card; New-2 only uses a square album cover.
+	if resolvedStyle == StyleNew || resolvedStyle == StyleNew2 {
+		var coverImg image.Image
+		if img, openErr := imaging.Open(imgPath); openErr == nil {
+			coverImg = img
+		}
+		drawNewCard(dc, coverImg, opts.Avatar, songName, artistName, username, listening, fonts, resolvedStyle == StyleNew2)
+		return saveCardJPEG(dc, imgPath)
+	}
+
+	// Old is still laid out in 600x250 logical units; draw it through a
+	// uniform scale (with the same vertical centering as the new design) so
+	// every output is CardWidth x CardHeight. Background layers are painted
+	// full-bleed first, outside the transform, so no bands appear at the
+	// top/bottom of the taller output.
+	var legacyImg image.Image
 	if img, err := imaging.Open(imgPath); err == nil {
+		legacyImg = img
+	}
 
-		// blurred bg
-		bg := darken(img, 0.7)
-		bg = imaging.Blur(bg, 20)
-		bg = imaging.Resize(bg, 600, 600, imaging.Lanczos)
+	if legacyImg != nil {
+		// blurred bg (Old used to be a flat gray card)
+		bg := darken(legacyImg, 0.7)
+		bg = imaging.Blur(bg, 20*legacyScale)
+		bg = imaging.Fill(bg, CardWidth, CardHeight, imaging.Center, imaging.Lanczos)
+		dc.DrawImage(bg, 0, 0)
+	}
 
-		dc.DrawImage(bg, 0, -250)
+	dc.Push()
+	dc.Translate(0, legacyOffsetY)
+	dc.Scale(legacyScale, legacyScale)
+
+	if legacyImg != nil {
+		if resolvedStyle == StyleOld {
+			dc.SetRGB255(60, 60, 60)
+			dc.DrawRectangle(23, 23, 204, 204)
+			dc.Fill()
+		}
 
 		// original cover
-		cover := imaging.Resize(img, 200, 200, imaging.Lanczos)
+		cover := imaging.Resize(legacyImg, 200, 200, imaging.Lanczos)
 		dc.DrawImage(cover, 25, 25)
 	}
 
@@ -250,7 +388,9 @@ func DrawScrobble(
 	// background -> white text, bright background -> black text.
 	// Geometry: every text element starts at x=248 and is capped at ~315px
 	// wide; vertically they span y=25 (username top) to y=225 (loved bottom).
-	textColor := pickTextColor(dc.Image(), image.Rect(238, 18, 573, 230))
+	// The legacy layout is drawn through the scale transform above, so the
+	// sample region is converted to output pixels.
+	textColor := pickTextColor(dc.Image(), scaleRect(image.Rect(238, 18, 573, 230)))
 
 	// fonts
 	openSans := loadFont(fonts.OpenSans, 19)
@@ -343,27 +483,318 @@ func DrawScrobble(
 		)
 	}
 
-	// save
+	dc.Pop()
+
+	return saveCardJPEG(dc, imgPath)
+}
+
+// scaleRect maps a rectangle from the 600x250 legacy design space to the final
+// card image (uniform scale + vertical centering).
+func scaleRect(r image.Rectangle) image.Rectangle {
+	return image.Rect(
+		int(float64(r.Min.X)*legacyScale),
+		int(float64(r.Min.Y)*legacyScale+legacyOffsetY),
+		int(float64(r.Max.X)*legacyScale),
+		int(float64(r.Max.Y)*legacyScale+legacyOffsetY),
+	)
+}
+
+func saveCardJPEG(dc *gg.Context, downloadedCoverPath string) (string, error) {
 	filename := uuid.NewString() + ".jpg"
 
 	out, err := os.Create(filename)
 	if err != nil {
 		return "", err
 	}
-
 	defer out.Close()
 
-	err = jpeg.Encode(out, dc.Image(), &jpeg.Options{
-		Quality: 95,
-	})
-
-	if err != nil {
+	if err := jpeg.Encode(out, dc.Image(), &jpeg.Options{Quality: 95}); err != nil {
 		return "", err
 	}
 
-	defer os.Remove(imgPath)
-
+	_ = os.Remove(downloadedCoverPath)
 	return filename, nil
+}
+
+var supernovaRegex = regexp.MustCompile(`(?i)\bsupernova\s+ent\b`)
+
+// processArtists removes "Supernova ENT" (case-insensitive) from the visual
+// artist list while preserving order and returning whether the Supernova label
+// should be displayed.
+func processArtists(artistName string) (string, bool) {
+	hasSupernova := supernovaRegex.MatchString(artistName)
+	if !hasSupernova {
+		return artistName, false
+	}
+
+	parts := strings.Split(artistName, ",")
+	clean := make([]string, 0, len(parts))
+	for _, part := range parts {
+		trimmed := strings.TrimSpace(supernovaRegex.ReplaceAllString(part, ""))
+		if trimmed != "" {
+			clean = append(clean, trimmed)
+		}
+	}
+	return strings.Join(clean, ", "), true
+}
+
+// faceSupportsText reports whether every rune in s has a glyph in face. This
+// keeps accented Latin (very common in track titles) on SF Pro Rounded instead
+// of unnecessarily falling back to a pan-Unicode font.
+func faceSupportsText(face font.Face, s string) bool {
+	ot, ok := face.(*opentype.Face)
+	if !ok || ot == nil {
+		return true
+	}
+	for _, r := range s {
+		if r == '\n' || r == '\r' || r == '\t' {
+			continue
+		}
+		if _, _, ok := ot.GlyphBounds(r); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// pickFace prefers primary when it actually covers the text, then the
+// pan-Unicode fallback, then CJK. This is what keeps accented titles on the
+// design font while still rendering Cyrillic/Greek/CJK.
+func pickFace(text string, primary, unicodeFace, cjkFace font.Face) font.Face {
+	candidates := []font.Face{primary, unicodeFace, cjkFace}
+	for _, face := range candidates {
+		if face != nil && faceSupportsText(face, text) {
+			return face
+		}
+	}
+	for _, face := range candidates {
+		if face != nil {
+			return face
+		}
+	}
+	return primary
+}
+
+// progressiveBlurBackground blends a lightly blurred top edge (sigma 3.35,
+// matching Figma Start=6.7) into a heavily blurred lower region (sigma 26.25,
+// matching Figma End=52.5) over the top ~54% of the card. Sigmas scale with
+// the output resolution.
+func progressiveBlurBackground(coverImg image.Image, w, h int) *image.NRGBA {
+	base := imaging.Fill(coverImg, w, h, imaging.Center, imaging.Lanczos)
+	s := float64(w) / designWidth
+	startBlur := imaging.Blur(base, 3.35*s)
+	endBlur := imaging.Blur(base, 26.25*s)
+
+	out := image.NewNRGBA(image.Rect(0, 0, w, h))
+	endY := float64(h) * 0.54
+	for y := 0; y < h; y++ {
+		t := float64(y) / endY
+		if t > 1 {
+			t = 1
+		}
+		inv := 1 - t
+		for x := 0; x < w; x++ {
+			c0 := startBlur.NRGBAAt(x, y)
+			c1 := endBlur.NRGBAAt(x, y)
+			out.SetNRGBA(x, y, color.NRGBA{
+				R: uint8(float64(c0.R)*inv + float64(c1.R)*t + 0.5),
+				G: uint8(float64(c0.G)*inv + float64(c1.G)*t + 0.5),
+				B: uint8(float64(c0.B)*inv + float64(c1.B)*t + 0.5),
+				A: 255,
+			})
+		}
+	}
+	return out
+}
+
+func drawNewCard(
+	dc *gg.Context,
+	coverImg image.Image,
+	avatarImg image.Image,
+	songName string,
+	artistName string,
+	username string,
+	listening string,
+	fonts Fonts,
+	squareCover bool,
+) {
+	const (
+		sfBoldPath  = "fonts/SF-Pro-Rounded-Bold.otf"
+		sfHeavyPath = "fonts/SF-Pro-Rounded-Heavy.otf"
+	)
+
+	sx := cardScaleX
+	sy := cardScaleY
+
+	// 1. Background: progressive blur (Start 6.7 -> End 52.5) + 26% black overlay.
+	if coverImg != nil {
+		dc.DrawImage(progressiveBlurBackground(coverImg, CardWidth, CardHeight), 0, 0)
+	}
+	dc.SetRGBA255(0, 0, 0, 66)
+	dc.DrawRectangle(0, 0, CardWidth, CardHeight)
+	dc.Fill()
+
+	// 2. Fonts: SF Pro Rounded Heavy (93% opacity) & Bold (38% opacity for status).
+	// Sizes are the original 600x250 design values scaled to the output.
+	heavyUser := loadFont(sfHeavyPath, 21*sx)
+	boldStatus := loadFont(sfBoldPath, 16*sx)
+	heavyTitle := loadFont(sfHeavyPath, 23*sx)
+	heavyArtists := loadFont(sfHeavyPath, 16.5*sx)
+
+	var uniTitle, uniSub, cjkTitle, cjkSub font.Face
+	if fonts.Unicode != "" {
+		uniTitle = loadFont(fonts.Unicode, 23*sx)
+		uniSub = loadFont(fonts.Unicode, 16.5*sx)
+	}
+	if fonts.CJK != "" {
+		cjkTitle = loadFont(fonts.CJK, 23*sx)
+		cjkSub = loadFont(fonts.CJK, 16.5*sx)
+	}
+
+	// 3. Album cover: (43, 35), rx=26, object-fit: cover. New uses a 306x148
+	// landscape crop; New-2 keeps the same left/top position but uses a square
+	// (148x148) and contains the image instead of center-cropping it.
+	coverX := 43 * sx
+	coverY := 35 * sy
+	coverRadius := 26 * sx
+	if squareCover {
+		// Keep the square cover's bottom aligned with the landscape cover, so
+		// the title/artist lines stay exactly where they were.
+		side := 148 * sy
+		drawCoverArt(dc, coverImg, coverX, coverY, side, side, coverRadius, true)
+	} else {
+		coverW := float64(int(math.Round(306 * sx)))
+		coverH := float64(int(math.Round(148 * sy)))
+		drawCoverArt(dc, coverImg, coverX, coverY, coverW, coverH, coverRadius, false)
+	}
+
+	// 4. Avatar: (518.5, 36), 49x49, rx=15.21, object-fit: cover. When the user
+	// has no profile photo, draw a Telegram-style initial instead of a person
+	// icon.
+	avatarSize := 49 * sx
+	avatarX := 518.5 * sx
+	avatarY := 36 * sy
+	avatarRadius := 15.21 * sx
+	if avatarImg != nil {
+		size := int(math.Round(avatarSize))
+		avatar := imaging.Fill(avatarImg, size, size, imaging.Center, imaging.Lanczos)
+		dc.DrawRoundedRectangle(avatarX, avatarY, avatarSize, avatarSize, avatarRadius)
+		dc.Clip()
+		dc.DrawImage(avatar, int(math.Round(avatarX)), int(math.Round(avatarY)))
+		dc.ResetClip()
+	} else {
+		drawAvatarInitial(dc, username, avatarX, avatarY, avatarSize, avatarRadius, fonts)
+	}
+
+	// Username (top-right, right-aligned at x=506, y=60, Heavy 93%).
+	dc.SetRGBA255(255, 255, 255, 237)
+	dc.SetFontFace(pickFace(username, heavyUser, uniTitle, cjkTitle))
+	dc.DrawStringAnchored(truncate(dc, username, 145*sx), 506*sx, 60*sy, 1, 0)
+
+	// Listening status (below username, right-aligned at x=506, y=76, Bold 38%).
+	// The design uses lowercase copy with no trailing period.
+	statusText := strings.ToLower(strings.TrimRight(strings.TrimSpace(listening), "."))
+	dc.SetRGBA255(255, 255, 255, 97)
+	dc.SetFontFace(pickFace(statusText, boldStatus, uniSub, cjkSub))
+	dc.DrawStringAnchored(truncate(dc, statusText, 145*sx), 506*sx, 76*sy, 1, 0)
+
+	// Supernova ENT conditional extraction.
+	displayArtists, showSupernova := processArtists(artistName)
+
+	// Track title (below cover, x=43, y=209, SF Pro Rounded Heavy 93%).
+	dc.SetRGBA255(255, 255, 255, 237)
+	dc.SetFontFace(pickFace(songName, heavyTitle, uniTitle, cjkTitle))
+	dc.DrawString(truncate(dc, songName, 524*sx), 43*sx, 209*sy)
+
+	// Artists (below title, x=43, y=226, same muted colour as the status line).
+	artistsMaxW := 524 * sx
+	if showSupernova {
+		artistsMaxW = 415 * sx
+	}
+	dc.SetRGBA255(255, 255, 255, 97)
+	dc.SetFontFace(pickFace(displayArtists, heavyArtists, uniSub, cjkSub))
+	dc.DrawString(truncate(dc, displayArtists, artistsMaxW), 43*sx, 226*sy)
+
+	// Conditional Supernova wordmark (bottom-right), only when the artist list
+	// contains "Supernova Ent" (case-insensitive). It is an SVG asset, not text.
+	if showSupernova {
+		dc.SetRGBA255(255, 255, 255, 237)
+		drawSVGPath(dc, "icons/supernova/supernova.svg", 900, 900, 567*sx, 226*sy, 21*sy)
+	}
+}
+
+// avatarInitial returns the first rune of username uppercased, or "?" when the
+// username is empty.
+func avatarInitial(username string) string {
+	for _, r := range strings.TrimSpace(username) {
+		return string(unicode.ToUpper(r))
+	}
+	return "?"
+}
+
+// drawCoverArt draws a rounded cover image. When contain is true the whole
+// image is fitted inside the box (no center-crop, transparent/letterboxed
+// areas get a subtle backdrop); otherwise it is cropped to fill the box.
+func drawCoverArt(dc *gg.Context, img image.Image, x, y, w, h, radius float64, contain bool) {
+	dc.DrawRoundedRectangle(x, y, w, h, radius)
+	dc.Clip()
+
+	dc.SetRGBA255(255, 255, 255, 22)
+	dc.DrawRectangle(x, y, w, h)
+	dc.Fill()
+
+	if img != nil {
+		if contain {
+			fit := imaging.Fit(img, int(math.Round(w)), int(math.Round(h)), imaging.Lanczos)
+			dx := x + (w-float64(fit.Bounds().Dx()))/2
+			dy := y + (h-float64(fit.Bounds().Dy()))/2
+			dc.DrawImage(fit, int(math.Round(dx)), int(math.Round(dy)))
+		} else {
+			fill := imaging.Fill(img, int(math.Round(w)), int(math.Round(h)), imaging.Center, imaging.Lanczos)
+			dc.DrawImage(fill, int(math.Round(x)), int(math.Round(y)))
+		}
+	}
+
+	dc.ResetClip()
+}
+
+// drawAvatarInitial renders the fallback avatar used when the user has no
+// profile photo: a translucent rounded tile (same tint as the empty album
+// placeholder) with the first initial centred in SF Pro Rounded.
+func drawAvatarInitial(
+	dc *gg.Context,
+	username string,
+	x, y, size, radius float64,
+	fonts Fonts,
+) {
+	dc.SetRGBA255(255, 255, 255, 22)
+	dc.DrawRoundedRectangle(x, y, size, size, radius)
+	dc.Fill()
+
+	initial := avatarInitial(username)
+	initialSize := size * 0.48
+	face := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", initialSize)
+
+	var uniFace, cjkFace font.Face
+	if fonts.Unicode != "" {
+		uniFace = loadFont(fonts.Unicode, initialSize)
+	}
+	if fonts.CJK != "" {
+		cjkFace = loadFont(fonts.CJK, initialSize)
+	}
+
+	dc.SetRGBA255(255, 255, 255, 255)
+	face = pickFace(initial, face, uniFace, cjkFace)
+	dc.SetFontFace(face)
+
+	// Centre on the glyph's ink box (not its advance width) so the initial sits
+	// optically in the middle of the tile for every letter.
+	bounds, _ := font.BoundString(face, initial)
+	cx := x + size/2
+	cy := y + size/2
+	baselineX := cx - float64(bounds.Min.X.Round()+bounds.Max.X.Round())/2
+	baselineY := cy - float64(bounds.Min.Y.Round()+bounds.Max.Y.Round())/2
+	dc.DrawString(initial, baselineX, baselineY)
 }
 
 // DrawRecentScrobble renders a vertical list of recent tracks for the "+"

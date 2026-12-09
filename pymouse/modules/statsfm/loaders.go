@@ -4,7 +4,6 @@ import (
 	"pymouse/pymouse/client"
 	"pymouse/pymouse/helpers/telegram"
 	"pymouse/pymouse/middlewares"
-	"pymouse/pymouse/modules/statsfm/set"
 	"pymouse/pymouse/modules/statsfm/sf"
 	"regexp"
 
@@ -23,8 +22,8 @@ func LoadModule(bS *client.BotStruct) {
 			telegram.Command("statsfm", bS.Client.Username()),
 			telegohandler.TextMatches(regexp.MustCompile(`^(?:sf)`)),
 		))
-	bS.Handler.Handle(set.SetUser, telegram.Command("sfset", bS.Client.Username()))
-	bS.Handler.Handle(set.UnsetUser, telegram.Command("sfunset", bS.Client.Username()))
+	// Account linking/unlinking is handled via /set sf <username> and /unset sf
+	// in the shared /set and /unset dispatcher.
 	// /sftop: ranked top tracks/artists/albums/genres, with buttons to switch
 	// category and time range (today / 7 days / 4 weeks / 6 months / lifetime).
 	bS.Handler.Handle(sf.Top, telegram.Command("sftop", bS.Client.Username()))
