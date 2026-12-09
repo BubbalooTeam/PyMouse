@@ -7,6 +7,7 @@ import (
 	"pymouse/pymouse/modules/pm_menu/help"
 	"pymouse/pymouse/modules/pm_menu/localization"
 	"pymouse/pymouse/modules/pm_menu/privacy"
+	"pymouse/pymouse/modules/pm_menu/settings"
 	"pymouse/pymouse/modules/pm_menu/start"
 	"regexp"
 
@@ -36,4 +37,7 @@ func LoadModule(bS *client.BotStruct) {
 	// Start Handlers
 	bS.Handler.Handle(start.StartMessage, telegram.Command("start", bS.Client.Username()))
 	bS.Handler.Handle(start.StartBackCallback, th.CallbackDataMatches(regexp.MustCompile(`^StartBack$`)))
+	// Settings menu: /settings -> modules -> now listening -> options.
+	bS.Handler.Handle(settings.SettingsMessage, telegram.Command("settings", bS.Client.Username()))
+	bS.Handler.Handle(settings.SettingsCallback, th.CallbackDataMatches(regexp.MustCompile(`^(?:settings\|.*|SettingsBack)$`)))
 }
