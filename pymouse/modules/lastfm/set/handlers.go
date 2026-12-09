@@ -14,10 +14,17 @@ import (
 )
 
 func SetUser(ctx *telegohandler.Context, update telego.Update) error {
+	return SetUserWithQuery(ctx, update, utils.GetArgs(update))
+}
+
+// SetUserWithQuery is SetUser with the username query supplied explicitly,
+// for callers that already stripped a leading service keyword (e.g. /set
+// lastfm/lfm <username>, see lastfm/loaders.go's setUser dispatcher).
+func SetUserWithQuery(ctx *telegohandler.Context, update telego.Update, rawQuery string) error {
 	bot := ctx.Bot()
 	l := i18n.Locale(update.Message.Chat)
 
-	query := strings.ToLower(utils.GetArgs(update))
+	query := strings.ToLower(rawQuery)
 	if query == "" {
 		bot.SendMessage(
 			ctx,

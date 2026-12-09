@@ -11,8 +11,8 @@ import (
 	"pymouse/pymouse/modules/lastfm/set"
 	"pymouse/pymouse/modules/listenbrainz/lb"
 	lbset "pymouse/pymouse/modules/listenbrainz/set"
-	"pymouse/pymouse/modules/statsfm/sf"
 	sfset "pymouse/pymouse/modules/statsfm/set"
+	"pymouse/pymouse/modules/statsfm/sf"
 	"regexp"
 	"strings"
 
@@ -76,6 +76,14 @@ func setUser(ctx *telegohandler.Context, update telego.Update) error {
 			return lbset.SetUserWithQuery(ctx, update, strings.Join(args[1:], " "))
 		case "sf", "statsfm":
 			return sfset.SetUserWithQuery(ctx, update, strings.Join(args[1:], " "))
+		case "lfm", "lastfm":
+			// Explicit escape hatch: forces the Last.fm path even when the
+			// Last.fm username itself happens to be "lb"/"sf"/"listenbrainz"/
+			// "statsfm" (which the branches above would otherwise swallow).
+			if config.LastFMAPIKey != "" {
+				return set.SetUserWithQuery(ctx, update, strings.Join(args[1:], " "))
+			}
+			return lfm.Disabled(ctx, update)
 		}
 	}
 	if config.LastFMAPIKey != "" {

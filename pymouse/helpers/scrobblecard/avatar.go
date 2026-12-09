@@ -11,12 +11,15 @@ import (
 )
 
 // FetchAvatarForStyle only fetches the user's Telegram avatar for styles that
-// display it (currently StyleNew).
+// display it: StyleNew and StyleNew2 share the same avatar slot, only the
+// album-cover rendering differs between them.
 func FetchAvatarForStyle(ctx context.Context, bot *telego.Bot, userID int64, style string) image.Image {
-	if NormalizeStyle(style) != StyleNew {
+	switch NormalizeStyle(style) {
+	case StyleNew, StyleNew2:
+		return FetchTelegramAvatar(ctx, bot, userID)
+	default:
 		return nil
 	}
-	return FetchTelegramAvatar(ctx, bot, userID)
 }
 
 // FetchTelegramAvatar fetches the user's primary Telegram profile photo as an
