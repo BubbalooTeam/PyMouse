@@ -151,9 +151,15 @@ func BackToNowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 	}
 	listeningText := getListeningText(trackInfo, l)
 
-	imgPath, err := scrobblecard.DrawScrobble(
+	settings := repositories.GetNowListeningSettings(ownerID)
+
+	imgPath, err := scrobblecard.DrawScrobbleWithOptions(
 		glabClient, scrobblecard.ScrobbleDir("listenbrainz"), imageURL, trackInfo.Track, trackInfo.Artist,
 		username, listeningText, false, "", "", fontSet(),
+		scrobblecard.CardOptions{
+			Style:  scrobblecard.CardStyle(settings.Style),
+			Avatar: scrobblecard.FetchAvatarForStyle(ctx, bot, ownerID, settings.Style),
+		},
 	)
 	if err != nil {
 		return denyOthers(bot, ctx, callback.ID, l("listenbrainz.nowplaying.error"))
@@ -176,8 +182,9 @@ func BackToNowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 		ChatID:    telegoutil.ID(callback.Message.GetChat().ID),
 		MessageID: callback.Message.GetMessageID(),
 		Media: &telego.InputMediaPhoto{
-			Type:  "photo",
-			Media: telego.InputFile{File: imF},
+			Type:    "photo",
+			Media:   telego.InputFile{File: imF},
+			Caption: scrobblecard.StatusEmoji(trackInfo.Now),
 		},
 		ReplyMarkup: &telego.InlineKeyboardMarkup{InlineKeyboard: rows},
 	}); err != nil {
