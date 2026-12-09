@@ -102,7 +102,6 @@ func NowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 			Photo: telego.InputFile{
 				File: imF,
 			},
-			Caption: scrobblecard.StatusEmoji(trackInfo.Now),
 			ReplyParameters: &telego.ReplyParameters{
 				MessageID: update.Message.MessageID,
 			},
