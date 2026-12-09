@@ -317,6 +317,22 @@
         "start-private": "Olá <b>%s</b>, eu sou <b>%s</b>. Um robô com funções legais e divertidas para o seu chat. Clique nos botões abaixo para saber mais sobre mim.",
         "start-group": "<b>Olá! Meu nome é %s!</b>"
     },
+    "settings": {
+        "text": "Olá! Meu nome é %s, sou um bot multifuncional criado para te ajudar com diversas tarefas e trazer entretenimento para o seu grupo! Dê uma olhada nos módulos abaixo para ter uma ideia de algumas coisas com que posso te ajudar.\n\nComandos principais:\n- /start - Verifica se o bot está ativo e funcionando, além de oferecer opções de menu.\n- /help - Fornece informações sobre os módulos do bot e como usá-los.\n- /lang - Permite alterar o idioma do bot para o idioma desejado.\n\nTodos os comandos podem ser usados com: ! ou / como prefixo\n\nConfigurações",
+        "modules": "Módulos",
+        "now-listening": "Tocando agora",
+        "misc": "Diversos",
+        "style": "Estilo",
+        "style-name": "Estilo: %s",
+        "styles": {
+            "new": "Novo",
+            "new-2": "Novo-2",
+            "old": "Antigo"
+        },
+        "redirect-lt-lb": "Redirecionar chamadas do LT para o LB",
+        "redirect-lt-sf": "Redirecionar chamadas do LT para o SF",
+        "back": "‹ Voltar"
+    },
     "translator": {
         "translating": "<b>Traduzindo seu texto. Por favor, aguarde...</b>",
         "checkers": {

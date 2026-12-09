@@ -1,42 +1,36 @@
 package settings
 
 import (
+	"fmt"
 	"pymouse/pymouse/database/models"
 	"pymouse/pymouse/database/repositories"
+	"pymouse/pymouse/helpers/i18n"
 	"strings"
 
 	"github.com/mymmrac/telego"
 	"github.com/mymmrac/telego/telegohandler"
 	"github.com/mymmrac/telego/telegoutil"
+	"github.com/sirupsen/logrus"
 )
 
-const settingsText = `Hello! My name is qqqcriolo, I am a multifunctional bot created to help you with various tasks and provide entertainment for your group! Take a look at the modules below to get an idea of some things I can help you with.
+type localeFunc func(string) string
 
-Main commands:
-- /start - Checks if the bot is active and working, also provides menu options.
-- /help - Provides information about the bot's modules and how to use them.
-- /lang - Allows you to change the bot's language to your desired language.
-
-All commands can be used with: ! or / as a prefix
-
-Settings`
-
-func menu(settings models.NowListeningSettings) *telego.InlineKeyboardMarkup {
+func menu(l localeFunc) *telego.InlineKeyboardMarkup {
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: "Modules", CallbackData: "settings|modules"}},
-		{{Text: "🌐 Language", CallbackData: "LangMenu|SettingsBack|LangMenu"}},
+		{{Text: l("settings.modules"), CallbackData: "settings|modules"}},
+		{{Text: l("buttons.language"), CallbackData: "LangMenu|SettingsBack|LangMenu"}},
 	}}
 }
 
-func modules(settings models.NowListeningSettings) *telego.InlineKeyboardMarkup {
+func modules(l localeFunc) *telego.InlineKeyboardMarkup {
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: "Now Listening", CallbackData: "settings|now-listening"}},
-		{{Text: "Misc", CallbackData: "settings|misc"}},
-		{{Text: "‹ Back", CallbackData: "settings|root"}},
+		{{Text: l("settings.now-listening"), CallbackData: "settings|now-listening"}},
+		{{Text: l("settings.misc"), CallbackData: "settings|misc"}},
+		{{Text: l("settings.back"), CallbackData: "settings|root"}},
 	}}
 }
 
-func misc(settings models.MiscSettings) *telego.InlineKeyboardMarkup {
+func misc(l localeFunc, settings models.MiscSettings) *telego.InlineKeyboardMarkup {
 	left := "🔴"
 	if settings.RedirectLastFMToListenBrainz {
 		left = "🟢"
@@ -46,36 +40,36 @@ func misc(settings models.MiscSettings) *telego.InlineKeyboardMarkup {
 		right = "🟢"
 	}
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: left + " Redirect LT Calls to LB", CallbackData: "settings|misc|lfm-lb"}},
-		{{Text: right + " Redirect LT Calls to SF", CallbackData: "settings|misc|lfm-sf"}},
-		{{Text: "‹ Back", CallbackData: "settings|modules"}},
+		{{Text: left + " " + l("settings.redirect-lt-lb"), CallbackData: "settings|misc|lfm-lb"}},
+		{{Text: right + " " + l("settings.redirect-lt-sf"), CallbackData: "settings|misc|lfm-sf"}},
+		{{Text: l("settings.back"), CallbackData: "settings|modules"}},
 	}}
 }
 
-func nowListening(settings models.NowListeningSettings) *telego.InlineKeyboardMarkup {
+func nowListening(l localeFunc, settings models.NowListeningSettings) *telego.InlineKeyboardMarkup {
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: "Style: " + formatStyleName(settings.Style), CallbackData: "settings|style"}},
-		{{Text: "‹ Back", CallbackData: "settings|modules"}},
+		{{Text: fmt.Sprintf(l("settings.style-name"), formatStyleName(l, settings.Style)), CallbackData: "settings|style"}},
+		{{Text: l("settings.back"), CallbackData: "settings|modules"}},
 	}}
 }
 
-func styles(settings models.NowListeningSettings) *telego.InlineKeyboardMarkup {
+func styles(l localeFunc, settings models.NowListeningSettings) *telego.InlineKeyboardMarkup {
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: "New" + selected(settings.Style, "new"), CallbackData: "settings|style|new"}},
-		{{Text: "New-2" + selected(settings.Style, "new-2"), CallbackData: "settings|style|new-2"}},
-		{{Text: "Old" + selected(settings.Style, "old"), CallbackData: "settings|style|old"}},
-		{{Text: "‹ Back", CallbackData: "settings|now-listening"}},
+		{{Text: formatStyleName(l, "new") + selected(settings.Style, "new"), CallbackData: "settings|style|new"}},
+		{{Text: formatStyleName(l, "new-2") + selected(settings.Style, "new-2"), CallbackData: "settings|style|new-2"}},
+		{{Text: formatStyleName(l, "old") + selected(settings.Style, "old"), CallbackData: "settings|style|old"}},
+		{{Text: l("settings.back"), CallbackData: "settings|now-listening"}},
 	}}
 }
 
-func formatStyleName(style string) string {
+func formatStyleName(l localeFunc, style string) string {
 	switch style {
 	case "new-2":
-		return "New-2"
+		return l("settings.styles.new-2")
 	case "old":
-		return "Old"
+		return l("settings.styles.old")
 	default:
-		return "New"
+		return l("settings.styles.new")
 	}
 }
 
@@ -87,14 +81,34 @@ func selected(current, value string) string {
 }
 
 func SettingsMessage(ctx *telegohandler.Context, update telego.Update) error {
-	chatID := update.Message.Chat.ID
-	settings := repositories.GetNowListeningSettings(update.Message.From.ID)
-	_, err := ctx.Bot().SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(chatID), Text: settingsText, ReplyMarkup: menu(settings)})
+	bot := ctx.Bot()
+	msg := update.Message
+	chat := msg.Chat
+	l := i18n.Locale(chat)
+
+	botUser, err := bot.GetMe(ctx)
+	if err != nil {
+		logrus.Error("Failed to retrieve bot information.")
+		return nil
+	}
+
+	text := fmt.Sprintf(l("settings.text"), botUser.FirstName)
+	_, err = bot.SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(chat.ID), Text: text, ReplyMarkup: menu(l)})
 	return err
 }
 
 func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
+	bot := ctx.Bot()
 	cb := update.CallbackQuery
+	chat := cb.Message.GetChat()
+	l := i18n.Locale(chat)
+
+	botUser, err := bot.GetMe(ctx)
+	if err != nil {
+		logrus.Error("Failed to retrieve bot information.")
+		return nil
+	}
+
 	settings := repositories.GetNowListeningSettings(cb.From.ID)
 	miscSettings := repositories.GetMiscSettings(cb.From.ID)
 	parts := split(cb.Data)
@@ -107,26 +121,26 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 	if len(parts) >= 3 && parts[1] == "misc" && parts[2] == "lfm-sf" {
 		miscSettings = repositories.ToggleRedirectLastFMToStatsFM(cb.From.ID)
 	}
-	markup := menu(settings)
-	text := settingsText
+	markup := menu(l)
+	text := fmt.Sprintf(l("settings.text"), botUser.FirstName)
 	if len(parts) >= 2 && parts[1] == "modules" {
-		text, markup = "Modules", modules(settings)
+		text, markup = l("settings.modules"), modules(l)
 	}
 	if len(parts) >= 2 && parts[1] == "now-listening" {
-		text, markup = "Now Listening", nowListening(settings)
+		text, markup = l("settings.now-listening"), nowListening(l, settings)
 	}
 	if len(parts) >= 2 && parts[1] == "style" {
-		text, markup = "Style", styles(settings)
+		text, markup = l("settings.style"), styles(l, settings)
 	}
 	if len(parts) >= 2 && parts[1] == "misc" {
-		text, markup = "Misc", misc(miscSettings)
+		text, markup = l("settings.misc"), misc(l, miscSettings)
 	}
-	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(cb.Message.GetChat().ID), MessageID: cb.Message.GetMessageID(), Text: text, ReplyMarkup: markup}); err != nil {
+	if _, err := bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: cb.Message.GetMessageID(), Text: text, ReplyMarkup: markup}); err != nil {
 		if !strings.Contains(err.Error(), "message is not modified") {
 			return err
 		}
 	}
-	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
+	return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
 }
 
 func split(value string) []string { return strings.Split(value, "|") }
