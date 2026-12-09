@@ -9,4 +9,19 @@ type UsersInformations struct {
 	ListenBrainz ListenBrainzInformations `bson:"listenbrainz,omitempty" json:"listenbrainz,omitempty"`
 	LastFM       LastFMInformations       `bson:"lastfm,omitempty" json:"lastfm,omitempty"`
 	StatsFM      StatsFMInformations      `bson:"statsfm,omitempty" json:"statsfm,omitempty"`
+	Settings     UserSettings             `bson:"settings,omitempty" json:"settings,omitempty"`
+}
+
+type UserSettings struct {
+	NowListening NowListeningSettings `bson:"now_listening,omitempty" json:"now_listening,omitempty"`
+	Misc         MiscSettings         `bson:"misc,omitempty" json:"misc,omitempty"`
+}
+
+type NowListeningSettings struct {
+	Style string `bson:"style" json:"style"`
+}
+
+type MiscSettings struct {
+	RedirectLastFMToListenBrainz bool `bson:"redirect_lastfm_to_listenbrainz" json:"redirect_lastfm_to_listenbrainz"`
+	RedirectLastFMToStatsFM      bool `bson:"redirect_lastfm_to_statsfm" json:"redirect_lastfm_to_statsfm"`
 }

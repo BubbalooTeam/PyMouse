@@ -199,7 +199,7 @@ var youtubeVideoIDRe = regexp.MustCompile(`(?:[?&]v=|youtu\.be/)([\w-]{11})`)
 
 // youtubeThumbnail returns the video's thumbnail URL when originURL looks
 // like a YouTube/YouTube Music watch link, "" otherwise. Last-resort fallback
-// only: YTM thumbnails are 16:9 with ugly letterboxing on the 600x250 card,
+// only: YTM thumbnails are 16:9 with ugly letterboxing on the now-playing card,
 // so this only runs when neither MusicBrainz, Deezer, nor iTunes have the
 // release.
 func youtubeThumbnail(originURL string) string {

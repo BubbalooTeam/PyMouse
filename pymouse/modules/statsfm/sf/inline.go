@@ -39,7 +39,7 @@ func NowPlayingInline(ctx *telegohandler.Context, query telego.InlineQuery) erro
 
 	username := repositories.GetStatsFMUsername(query.From.ID)
 
-	// No username set -> offer one article that tells them to /sfset.
+	// No username set -> offer one article that tells them to /set sf.
 	if username == "" {
 		empty := l("statsfm.nowplaying.no-username-set")
 		return bot.AnswerInlineQuery(ctx, &telego.AnswerInlineQueryParams{
@@ -73,11 +73,17 @@ func NowPlayingInline(ctx *telegohandler.Context, query telego.InlineQuery) erro
 	}
 	listeningText := getListeningText(trackInfo, l)
 
+	settings := repositories.GetNowListeningSettings(query.From.ID)
+
 	// Generate the same card image the /sf command sends, then host it on R2
 	// so it can be used as an inline photo result.
-	imgPath, derr := scrobblecard.DrawScrobble(
+	imgPath, derr := scrobblecard.DrawScrobbleWithOptions(
 		grab.NewClient(), scrobblecard.ScrobbleDir("statsfm"), imageURL, trackInfo.Track, trackInfo.Artist,
 		username, listeningText, false, "", "", fontSet(),
+		scrobblecard.CardOptions{
+			Style:  scrobblecard.CardStyle(settings.Style),
+			Avatar: scrobblecard.FetchAvatarForStyle(ctx, bot, query.From.ID, settings.Style),
+		},
 	)
 	if derr != nil {
 		logrus.Errorf("[statsfm-inline] DrawScrobble failed: %v", derr)
@@ -105,10 +111,11 @@ func NowPlayingInline(ctx *telegohandler.Context, query telego.InlineQuery) erro
 				ID:           "sf-nowplaying",
 				PhotoURL:     photoURL,
 				ThumbnailURL: photoURL,
-				PhotoWidth:   600,
-				PhotoHeight:  250,
+				PhotoWidth:   scrobblecard.CardWidth,
+				PhotoHeight:  scrobblecard.CardHeight,
 				Title:        "🎵 " + trackInfo.Track,
 				Description:  trackInfo.Artist,
+				Caption:      scrobblecard.StatusEmoji(trackInfo.Now),
 				ReplyMarkup:  &telego.InlineKeyboardMarkup{InlineKeyboard: rows},
 			},
 		},

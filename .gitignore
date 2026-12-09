@@ -7,3 +7,7 @@ youtubeCookies.txt
 /bin/
 /dist/
 /PyMouse
+
+# ...but keep the source tree addable on case-insensitive filesystems, where
+# the /PyMouse rule above would otherwise match the pymouse/ directory too.
+!/pymouse/

@@ -69,7 +69,9 @@ func NowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 		imageURL = "https://telegra.ph/file/bdcf492162713ea5633a1.jpg"
 	}
 
-	im, _ := scrobblecard.DrawScrobble(
+	settings := repositories.GetNowListeningSettings(update.Message.From.ID)
+
+	im, _ := scrobblecard.DrawScrobbleWithOptions(
 		glabClient,
 		scrobblecard.ScrobbleDir("lastfm"),
 		imageURL,
@@ -81,6 +83,10 @@ func NowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 		"icons/lastfm/loved.png",
 		l("lastfm.nowplaying.loved"),
 		fontSet(),
+		scrobblecard.CardOptions{
+			Style:  scrobblecard.CardStyle(settings.Style),
+			Avatar: scrobblecard.FetchAvatarForStyle(ctx, bot, update.Message.From.ID, settings.Style),
+		},
 	)
 
 	imF, _ := os.Open(im)
@@ -96,6 +102,7 @@ func NowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 			Photo: telego.InputFile{
 				File: imF,
 			},
+			Caption: scrobblecard.StatusEmoji(trackInfo.Now),
 			ReplyParameters: &telego.ReplyParameters{
 				MessageID: update.Message.MessageID,
 			},

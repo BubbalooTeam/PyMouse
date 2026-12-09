@@ -4,7 +4,6 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"os/signal"
 	"pymouse/pymouse"
 	"pymouse/pymouse/client"
@@ -73,18 +72,11 @@ func main() {
 		logrus.Fatal(err)
 	}
 
-	systemName, err := exec.Command("uname", "-sr").Output()
-	if err != nil {
-		logrus.Errorf("Error getting system name: %v", err)
-	}
+	systemName := []byte(fmt.Sprintf("%s/%s", runtime.GOOS, runtime.GOARCH))
 
 	go func() {
 		<-chanSignal
 		logrus.Info("Stopping PyMouse...")
-
-		if err != nil {
-			logrus.Fatal(err)
-		}
 
 		if config.WebhookURL != "" {
 			botClient.DeleteWebhook(

@@ -3,6 +3,7 @@ package set
 import (
 	"fmt"
 	"pymouse/pymouse/database/repositories"
+	"pymouse/pymouse/helpers/exception"
 	"pymouse/pymouse/helpers/i18n"
 	"pymouse/pymouse/helpers/rapidhttp"
 	"pymouse/pymouse/helpers/utils"
@@ -13,11 +14,20 @@ import (
 	"github.com/mymmrac/telego/telegoutil"
 )
 
-func SetUser(ctx *telegohandler.Context, update telego.Update) error {
+func SetUser(ctx *telegohandler.Context, update telego.Update) (err error) {
+	return SetUserWithQuery(ctx, update, utils.GetArgs(update))
+}
+
+func SetUserWithQuery(ctx *telegohandler.Context, update telego.Update, rawQuery string) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = exception.Report(ctx, update, fmt.Errorf("%v", recovered))
+		}
+	}()
 	bot := ctx.Bot()
 	l := i18n.Locale(update.Message.Chat)
 
-	query := strings.ToLower(utils.GetArgs(update))
+	query := strings.ToLower(strings.TrimSpace(rawQuery))
 	if query == "" {
 		bot.SendMessage(
 			ctx,
@@ -75,7 +85,12 @@ func SetUser(ctx *telegohandler.Context, update telego.Update) error {
 	return nil
 }
 
-func UnsetUser(ctx *telegohandler.Context, update telego.Update) error {
+func UnsetUser(ctx *telegohandler.Context, update telego.Update) (err error) {
+	defer func() {
+		if recovered := recover(); recovered != nil {
+			err = exception.Report(ctx, update, fmt.Errorf("%v", recovered))
+		}
+	}()
 	bot := ctx.Bot()
 	l := i18n.Locale(update.Message.Chat)
 
