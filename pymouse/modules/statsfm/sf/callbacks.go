@@ -188,7 +188,6 @@ func BackToNowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 		},
 		ReplyMarkup: &telego.InlineKeyboardMarkup{InlineKeyboard: rows},
 	}); err != nil {
-		// editing can fail if the message is unchanged; not fatal
 	}
 
 	return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{

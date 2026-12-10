@@ -256,7 +256,7 @@ func downloadPhotos(ctx context.Context, outputDir, url string) ([]string, error
 		"--config-ignore",
 		"--no-input",
 		"--retries", "2",
-		"--sleep-request", photoRequestDelay.String(),
+		"--sleep-request", fmt.Sprintf("%.0f", photoRequestDelay.Seconds()),
 		"--sleep-429", "30",
 		"--sleep-retries", "exp=2",
 		"--directory", outputDir,
