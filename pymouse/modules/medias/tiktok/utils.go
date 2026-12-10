@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/lrstanley/go-ytdlp"
@@ -19,14 +20,16 @@ import (
 )
 
 const (
-	downloadDir     = "pymouse/downloads/medias/tiktok"
-	userAgent       = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
-	requestRange    = "bytes=0-0"
-	tikTokPhotoPath = "/photo/"
-	tikTokVideoPath = "/video/"
+	downloadDir       = "pymouse/downloads/medias/tiktok"
+	userAgent         = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+	requestRange      = "bytes=0-0"
+	tikTokPhotoPath   = "/photo/"
+	tikTokVideoPath   = "/video/"
+	photoRequestDelay = 2 * time.Second
 )
 
 var tikTokPostIDPattern = regexp.MustCompile(`/(?:photo|video)/(\d+)`)
+var galleryDLPhotoDownload = sync.Mutex{}
 
 type MediaKind uint8
 
@@ -68,13 +71,16 @@ func DownloadPost(ctx context.Context, url string) (*Download, error) {
 	if isPhotoPost(url) {
 		metadata, err := downloadPhotos(ctx, postDir, url)
 		if err != nil {
-			return nil, err
+			if !hasDownloadedPhotos(postDir) {
+				return nil, err
+			}
 		}
 		if len(metadata) > 0 {
 			infos = append(infos, &ytdlp.ExtractedInfo{Description: &metadata[0]})
 		}
+		// Best-effort single extraction for the optional soundtrack on photo posts.
 		videoURL := strings.Replace(url, tikTokPhotoPath, tikTokVideoPath, 1)
-		videoInfos, videoErr := downloadTikTokVideo(ctx, postDir, videoURL)
+		videoInfos, videoErr := downloadTikTokAudio(ctx, postDir, videoURL)
 		if videoErr == nil && len(videoInfos) > 0 {
 			infos = videoInfos
 		}
@@ -176,6 +182,40 @@ func downloadTikTokVideo(ctx context.Context, outputDir, url string) ([]*ytdlp.E
 	return ytdlp.FlattenExtractedInfo(infos), nil
 }
 
+func downloadTikTokAudio(ctx context.Context, outputDir, url string) ([]*ytdlp.ExtractedInfo, error) {
+	output := filepath.Join(outputDir, "audio.%(ext)s")
+	run, err := ytdlp.New().
+		PrintJSON().
+		Output(output).
+		ExtractAudio().
+		AudioFormat("mp3").
+		AudioQuality("5").
+		Run(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	infos, err := run.GetExtractedInfo()
+	if err != nil {
+		return nil, err
+	}
+	return ytdlp.FlattenExtractedInfo(infos), nil
+}
+
+func hasDownloadedPhotos(dir string) bool {
+	paths, err := filepath.Glob(filepath.Join(dir, "*"))
+	if err != nil {
+		return false
+	}
+	for _, path := range paths {
+		if kind, ok := mediaKind(path); ok && kind == MediaPhoto {
+			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func resolveTikTokURL(ctx context.Context, rawURL string) (string, error) {
 	parsed, err := url.Parse(strings.TrimSpace(rawURL))
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
@@ -208,15 +248,26 @@ func downloadPhotos(ctx context.Context, outputDir, url string) ([]string, error
 	if err != nil {
 		return nil, fmt.Errorf("gallery-dl is required for TikTok photo posts; install it with pipx install gallery-dl: %w", err)
 	}
+	// gallery-dl fans out image requests by default. Serialize TikTok photo
+	// downloads in this process and force a single worker to avoid CDN thread limits.
+	galleryDLPhotoDownload.Lock()
+	defer galleryDLPhotoDownload.Unlock()
 	cmd := exec.CommandContext(ctx, binary,
 		"--config-ignore",
 		"--no-input",
+		"--retries", "2",
+		"--sleep-request", photoRequestDelay.String(),
+		"--sleep-429", "30",
+		"--sleep-retries", "exp=2",
 		"--directory", outputDir,
 		"--filename", "{num:>03}.{extension}",
 		"--Print", "post:{desc}",
 		url,
 	)
 	output, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
 	if err != nil {
 		return nil, fmt.Errorf("gallery-dl failed: %w: %s", err, strings.TrimSpace(string(output)))
 	}
