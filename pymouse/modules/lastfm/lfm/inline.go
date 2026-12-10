@@ -117,7 +117,6 @@ func NowPlayingInline(ctx *telegohandler.Context, query telego.InlineQuery) erro
 				PhotoHeight:  scrobblecard.CardHeight,
 				Title:        "🎵 " + trackInfo.Track,
 				Description:  trackInfo.Artist,
-				Caption:      scrobblecard.StatusEmoji(trackInfo.Now),
 				ReplyMarkup:  &telego.InlineKeyboardMarkup{InlineKeyboard: rows},
 			},
 		},

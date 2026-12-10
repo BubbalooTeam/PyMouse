@@ -185,7 +185,6 @@ func BackToNowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 		Media: &telego.InputMediaPhoto{
 			Type:    "photo",
 			Media:   telego.InputFile{File: imF},
-			Caption: scrobblecard.StatusEmoji(trackInfo.Now),
 		},
 		ReplyMarkup: &telego.InlineKeyboardMarkup{InlineKeyboard: rows},
 	}); err != nil {
