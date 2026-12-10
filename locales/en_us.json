@@ -150,7 +150,7 @@
             "medias": {
                 "medias": "The Medias module allows you to download videos and music from various popular platforms such as YouTube and TikTok. Easily, you can request the download of multimedia content directly in the chat. The bot will take care of the download process and send the file to you as soon as it's ready.",
                 "youtube": "The YouTube module allows you to download videos and music directly from YouTube. With a simple command, you can request the download of any video or music available on the platform.\n\n<b>Main commands:</b>\n- /ytdl [video URL or title]: Downloads the YouTube video or music based on the provided URL or title, and in the chosen quality.",
-                "tiktok": "The TikTok module allows you to download videos directly from TikTok. You can request the download of any video available on the platform. Just send me the link of the desired video, and I will send you the downloaded file directly in the chat."
+                "tiktok": "The TikTok module downloads videos and photo posts directly to the chat.\n\n<b>Main commands:</b>\n- /tiktok [URL]: Downloads the photos and videos available in a TikTok post."
             },
             "miscellaneous": {
                 "miscellaneous": "The Miscellaneous module includes a variety of useful features that don't fit into other specific categories. It contains tools and resources to enhance your experience with the bot, providing practical solutions for different needs.",
@@ -362,6 +362,13 @@
             "duration-time": "\n<b>❯ Duration:</b> <code>%s</code>",
             "views-count": "\n<b>❯ Views:</b> <code>%s</code>",
             "creator-of-content": "\n<b>❯ Content Creator:</b> <b>%s</b>"
+        }
+    },
+    "tiktok-dl": {
+        "checkers": {
+            "no-args": "Send the TikTok post link you want to download.\n\n<b>Usage:</b> <code>/tiktok [URL]</code>",
+            "invalid-url": "The provided link does not appear to be a TikTok URL.",
+            "download-failed": "I couldn't download this TikTok post."
         }
     }
 }

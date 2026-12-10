@@ -150,7 +150,7 @@
             "medias": {
                 "medias": "O módulo de Mídias permite que você baixe vídeos e músicas de várias plataformas populares, como YouTube e TikTok. Facilmente, você pode solicitar o download de conteúdo multimídia diretamente no chat. O bot cuidará do processo de download e enviará o arquivo para você assim que estiver pronto.",
                 "youtube": "O módulo YouTube permite que você baixe vídeos e músicas diretamente do YouTube. Com um simples comando, você pode solicitar o download de qualquer vídeo ou música disponível na plataforma.\n\n<b>Comandos principais:</b>\n- /ytdl [URL ou título do vídeo]: Baixa o vídeo ou música do YouTube com base na URL ou título fornecido, e na qualidade escolhida.",
-                "tiktok": "O módulo TikTok permite que você baixe vídeos diretamente do TikTok. Você pode solicitar o download de qualquer vídeo disponível na plataforma. Basta enviar-me o link do vídeo desejado, e eu lhe enviarei o arquivo baixado diretamente no chat."
+                "tiktok": "O módulo TikTok permite baixar vídeos e publicações com fotos diretamente no chat.\n\n<b>Comandos principais:</b>\n- /tiktok [URL]: Baixa as fotos e os vídeos disponíveis na publicação do TikTok."
             },
             "miscellaneous": {
                 "miscellaneous": "O módulo Diversos reúne várias funcionalidades úteis que não se encaixam em outras categorias específicas. Ele inclui ferramentas e recursos variados que podem melhorar sua experiência com o bot, oferecendo soluções práticas para diferentes necessidades.",
@@ -365,6 +365,13 @@
             "duration-time": "\n<b>❯ Duração:</b> <code>%s</code>",
             "views-count": "\n<b>❯ Visualizações:</b> <code>%s</code>",
             "creator-of-content": "\n<b>❯ Criador de Conteúdo:</b> <b>%s</b>"
+        }
+    },
+    "tiktok-dl": {
+        "checkers": {
+            "no-args": "Envie o link da publicação do TikTok que deseja baixar.\n\n<b>Uso:</b> <code>/tiktok [URL]</code>",
+            "invalid-url": "O link informado não parece ser uma URL do TikTok.",
+            "download-failed": "Não consegui baixar essa publicação do TikTok."
         }
     }
 }
