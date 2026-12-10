@@ -48,6 +48,7 @@ export PATH="$HOME/.local/bin:/root/.local/bin:$PATH"
 
 if command -v pipx >/dev/null 2>&1; then
     pipx install --force 'yt-dlp[default]' >/dev/null
+    pipx install --force gallery-dl >/dev/null
 else
     echo "ERROR: pipx is not available after installation." >&2
     exit 1
@@ -59,9 +60,15 @@ elif [[ -x "/root/.local/bin/yt-dlp" ]]; then
     ln -sf "/root/.local/bin/yt-dlp" /usr/local/bin/yt-dlp
 fi
 
-for command_name in yt-dlp ffmpeg ffprobe; do
+if [[ -x "$HOME/.local/bin/gallery-dl" ]]; then
+    ln -sf "$HOME/.local/bin/gallery-dl" /usr/local/bin/gallery-dl
+elif [[ -x "/root/.local/bin/gallery-dl" ]]; then
+    ln -sf "/root/.local/bin/gallery-dl" /usr/local/bin/gallery-dl
+fi
+
+for command_name in yt-dlp gallery-dl ffmpeg ffprobe; do
     if ! command -v "$command_name" >/dev/null 2>&1; then
-        echo "ERROR: '$command_name' is required by the YouTube extractor." >&2
+        echo "ERROR: '$command_name' is required by the media downloaders." >&2
         exit 1
     fi
 done

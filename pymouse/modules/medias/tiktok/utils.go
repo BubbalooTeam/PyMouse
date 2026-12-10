@@ -1,0 +1,223 @@
+package tiktok
+
+import (
+	"context"
+	"fmt"
+	"html"
+	"net/http"
+	"net/url"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/lrstanley/go-ytdlp"
+	"github.com/mymmrac/telego"
+)
+
+const (
+	downloadDir     = "pymouse/downloads/medias/tiktok"
+	userAgent       = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
+	requestRange    = "bytes=0-0"
+	tikTokPhotoPath = "/photo/"
+	tikTokVideoPath = "/video/"
+)
+
+var tikTokPostIDPattern = regexp.MustCompile(`/(?:photo|video)/(\d+)`)
+
+type MediaKind uint8
+
+const (
+	MediaPhoto MediaKind = iota + 1
+	MediaVideo
+)
+
+type MediaFile struct {
+	Path string
+	Kind MediaKind
+}
+
+type Download struct {
+	Directory   string
+	Description string
+	Caption     string
+	Files       []MediaFile
+}
+
+func DownloadPost(ctx context.Context, url string) (*Download, error) {
+	url, err := resolveTikTokURL(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(downloadDir, 0755); err != nil {
+		return nil, err
+	}
+	postID := tikTokPostIDPattern.FindStringSubmatch(url)
+	if len(postID) < 2 {
+		return nil, fmt.Errorf("could not find TikTok post ID in URL: %s", url)
+	}
+	postDir := filepath.Join(downloadDir, postID[1])
+	if err := os.MkdirAll(postDir, 0755); err != nil {
+		return nil, err
+	}
+
+	var infos []*ytdlp.ExtractedInfo
+	if isPhotoPost(url) {
+		metadata, err := downloadPhotos(ctx, postDir, url)
+		if err != nil {
+			return nil, err
+		}
+		if len(metadata) > 0 {
+			infos = append(infos, &ytdlp.ExtractedInfo{Description: &metadata[0]})
+		}
+		videoURL := strings.Replace(url, tikTokPhotoPath, tikTokVideoPath, 1)
+		videoInfos, videoErr := downloadTikTokVideo(ctx, postDir, videoURL)
+		if videoErr == nil && len(videoInfos) > 0 {
+			infos = videoInfos
+		}
+	} else {
+		infos, err = downloadTikTokVideo(ctx, postDir, url)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	paths, err := filepath.Glob(filepath.Join(postDir, "*"))
+	if err != nil {
+		return nil, err
+	}
+	sort.Strings(paths)
+	download := &Download{Directory: postDir, Files: make([]MediaFile, 0, len(paths))}
+	for _, path := range paths {
+		info, err := os.Stat(path)
+		if err != nil || !info.Mode().IsRegular() {
+			continue
+		}
+		kind, ok := mediaKind(path)
+		if ok {
+			download.Files = append(download.Files, MediaFile{Path: path, Kind: kind})
+		}
+	}
+	if len(download.Files) == 0 {
+		return nil, fmt.Errorf("yt-dlp returned no TikTok media files")
+	}
+	if len(infos) > 0 && infos[0] != nil {
+		info := infos[0]
+		if info.Description != nil {
+			download.Description = strings.TrimSpace(*info.Description)
+		}
+	}
+	download.Caption = makeCaption(download.Description)
+	return download, nil
+}
+
+func downloadTikTokVideo(ctx context.Context, outputDir, url string) ([]*ytdlp.ExtractedInfo, error) {
+	output := filepath.Join(outputDir, "video-%(autonumber)03d.%(ext)s")
+	run, err := ytdlp.New().
+		PrintJSON().
+		Output(output).
+		Format("best[ext=mp4]/bestvideo+bestaudio/best").
+		MergeOutputFormat("mp4").
+		Run(ctx, url)
+	if err != nil {
+		return nil, err
+	}
+	infos, err := run.GetExtractedInfo()
+	if err != nil {
+		return nil, err
+	}
+	return ytdlp.FlattenExtractedInfo(infos), nil
+}
+
+func resolveTikTokURL(ctx context.Context, rawURL string) (string, error) {
+	parsed, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return "", fmt.Errorf("invalid TikTok URL: %q", rawURL)
+	}
+	client := &http.Client{Timeout: 15 * time.Second}
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
+	if err != nil {
+		return "", err
+	}
+	request.Header.Set("User-Agent", userAgent)
+	request.Header.Set("Range", requestRange)
+	response, err := client.Do(request)
+	if err != nil {
+		return "", fmt.Errorf("failed to resolve TikTok short URL: %w", err)
+	}
+	defer response.Body.Close()
+	if response.Request != nil && response.Request.URL != nil && strings.Contains(strings.ToLower(response.Request.URL.Host), "tiktok.com") {
+		return response.Request.URL.String(), nil
+	}
+	return parsed.String(), nil
+}
+
+func isPhotoPost(url string) bool {
+	return strings.Contains(strings.ToLower(url), tikTokPhotoPath)
+}
+
+func downloadPhotos(ctx context.Context, outputDir, url string) ([]string, error) {
+	binary, err := exec.LookPath("gallery-dl")
+	if err != nil {
+		return nil, fmt.Errorf("gallery-dl is required for TikTok photo posts; install it with pipx install gallery-dl: %w", err)
+	}
+	cmd := exec.CommandContext(ctx, binary,
+		"--config-ignore",
+		"--no-input",
+		"--directory", outputDir,
+		"--filename", "{num:>03}.{extension}",
+		"--Print", "post:{desc}",
+		url,
+	)
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		return nil, fmt.Errorf("gallery-dl failed: %w: %s", err, strings.TrimSpace(string(output)))
+	}
+	var metadata []string
+	for _, line := range strings.Split(string(output), "\n") {
+		line = strings.TrimSpace(strings.TrimPrefix(line, "post:"))
+		if line != "" && !strings.HasPrefix(line, "[tiktok]") {
+			metadata = append(metadata, line)
+		}
+	}
+	return metadata, nil
+}
+
+func mediaKind(path string) (MediaKind, bool) {
+	switch strings.ToLower(filepath.Ext(path)) {
+	case ".jpg", ".jpeg", ".png", ".webp":
+		return MediaPhoto, true
+	case ".mp4", ".m4v", ".mov", ".webm":
+		return MediaVideo, true
+	default:
+		return 0, false
+	}
+}
+
+func makeCaption(description string) string {
+	description = strings.TrimSpace(description)
+	if runes := []rune(description); len(runes) > 1024 {
+		description = string(runes[:1023]) + "…"
+	}
+	return html.EscapeString(description)
+}
+
+func (m MediaFile) ToInputMedia(caption string) (telego.InputMedia, error) {
+	file, err := os.Open(m.Path)
+	if err != nil {
+		return nil, err
+	}
+	input := telego.InputFile{File: file}
+	switch m.Kind {
+	case MediaPhoto:
+		return &telego.InputMediaPhoto{Type: telego.MediaTypePhoto, Media: input, Caption: caption, ParseMode: "HTML"}, nil
+	case MediaVideo:
+		return &telego.InputMediaVideo{Type: telego.MediaTypeVideo, Media: input, Caption: caption, ParseMode: "HTML"}, nil
+	default:
+		_ = file.Close()
+		return nil, fmt.Errorf("unsupported TikTok media kind: %d", m.Kind)
+	}
+}
