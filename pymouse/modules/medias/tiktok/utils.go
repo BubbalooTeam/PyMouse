@@ -91,6 +91,8 @@ func DownloadPost(ctx context.Context, url string) (*Download, error) {
 	}
 	sort.Strings(paths)
 	download := &Download{Directory: postDir, Files: make([]MediaFile, 0, len(paths))}
+	var photos []string
+	var audio string
 	for _, path := range paths {
 		info, err := os.Stat(path)
 		if err != nil || !info.Mode().IsRegular() {
@@ -99,7 +101,19 @@ func DownloadPost(ctx context.Context, url string) (*Download, error) {
 		kind, ok := mediaKind(path)
 		if ok {
 			download.Files = append(download.Files, MediaFile{Path: path, Kind: kind})
+			if kind == MediaPhoto {
+				photos = append(photos, path)
+			}
+		} else if ext := strings.ToLower(filepath.Ext(path)); ext == ".mp3" || ext == ".m4a" {
+			audio = path
 		}
+	}
+	if isPhotoPost(url) && len(photos) > 1 {
+		slideshow := filepath.Join(postDir, "slideshow.mp4")
+		if err := createSlideshow(ctx, photos, audio, slideshow); err != nil {
+			return nil, err
+		}
+		download.Files = append([]MediaFile{{Path: slideshow, Kind: MediaVideo}}, download.Files...)
 	}
 	if len(download.Files) == 0 {
 		return nil, fmt.Errorf("yt-dlp returned no TikTok media files")
@@ -112,6 +126,36 @@ func DownloadPost(ctx context.Context, url string) (*Download, error) {
 	}
 	download.Caption = makeCaption(download.Description)
 	return download, nil
+}
+
+func createSlideshow(ctx context.Context, photos []string, audio, output string) error {
+	ffmpeg, err := exec.LookPath("ffmpeg")
+	if err != nil {
+		return fmt.Errorf("ffmpeg is required to create TikTok slideshow videos: %w", err)
+	}
+	args := []string{"-y", "-hide_banner", "-loglevel", "error"}
+	for _, photo := range photos {
+		args = append(args, "-loop", "1", "-t", "3", "-i", photo)
+	}
+	if audio != "" {
+		args = append(args, "-i", audio)
+	}
+	var filters, labels []string
+	for i := range photos {
+		label := fmt.Sprintf("slide%d", i)
+		filters = append(filters, fmt.Sprintf("[%d:v]scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30[%s]", i, label))
+		labels = append(labels, "["+label+"]")
+	}
+	filters = append(filters, strings.Join(labels, "")+fmt.Sprintf("concat=n=%d:v=1:a=0,format=yuv420p[outv]", len(photos)))
+	args = append(args, "-filter_complex", strings.Join(filters, ";"), "-map", "[outv]")
+	if audio != "" {
+		args = append(args, "-map", fmt.Sprintf("%d:a:0", len(photos)), "-shortest", "-c:a", "aac")
+	}
+	args = append(args, "-movflags", "+faststart", output)
+	if outputLog, err := exec.CommandContext(ctx, ffmpeg, args...).CombinedOutput(); err != nil {
+		return fmt.Errorf("failed to create slideshow video: %w: %s", err, strings.TrimSpace(string(outputLog)))
+	}
+	return nil
 }
 
 func downloadTikTokVideo(ctx context.Context, outputDir, url string) ([]*ytdlp.ExtractedInfo, error) {
