@@ -65,13 +65,13 @@ var GSMArenaHeaders = map[string]string{
 	"accept-language": "en-US,en;q=0.9",
 	"cache-control":   "max-age=0",
 	"priority":        "u=0, i",
-	"user-agent":      "Dalvik/2.1.0 (Linux; U; Android 12; M2012K11AG Build/SQ1D.211205.017)",
-	"referer":         "https://m.gsmarena.com",
+	"user-agent":      "PyMouse GSMArena integration",
+	"referer":         "https://www.gsmarena.com/",
 }
 
 const (
-	GSMArenaBaseURL      = "https://m.gsmarena.com/%s"
-	GSMArenaSearchExtURL = "results.php3?sQuickSearch=yes&sName=%s"
+	GSMArenaBaseURL      = "https://www.gsmarena.com/%s"
+	GSMArenaSearchExtURL = "res.php3?sSearch=%s"
 	GSMArenaDeviceExtURL = "%s.php"
 	devicesPerPage       = 9
 )
@@ -117,7 +117,7 @@ func searchDevice(query string) *GSMArenaSearchResult {
 	var results []GSMArenaDeviceSearchResult
 
 	html, err := getDataFromURL(
-		fmt.Sprintf(GSMArenaSearchExtURL, strings.ReplaceAll(query, " ", "+")),
+		fmt.Sprintf(GSMArenaSearchExtURL, strings.ReplaceAll(strings.TrimSpace(query), " ", "+")),
 	)
 	if err != nil {
 		logrus.Error(err)
@@ -130,7 +130,9 @@ func searchDevice(query string) *GSMArenaSearchResult {
 		return nil
 	}
 
-	doc.Find(".general-menu li").Each(func(i int, s *goquery.Selection) {
+	doc.Find(".makers").FilterFunction(func(i int, s *goquery.Selection) bool {
+		return strings.EqualFold(strings.TrimSpace(s.Find("h3.section").First().Text()), "Specs")
+	}).Find("li").Each(func(i int, s *goquery.Selection) {
 		a := s.Find("a")
 		img := s.Find("img")
 		strong := s.Find("strong")
@@ -143,8 +145,12 @@ func searchDevice(query string) *GSMArenaSearchResult {
 		name = strings.ReplaceAll(name, "\n", " ")
 		name = regexp.MustCompile(`\s+`).ReplaceAllString(name, " ")
 
+		if !strings.HasSuffix(id, ".php") {
+			return
+		}
+
 		results = append(results, GSMArenaDeviceSearchResult{
-			ID:          strings.ReplaceAll(id, ".php", ""),
+			ID:          strings.TrimSuffix(id, ".php"),
 			Name:        name,
 			Image:       image,
 			Description: description,
@@ -172,7 +178,10 @@ func fetchDevice(deviceID string) *GSMArenaDeviceBaseResult {
 
 	name := strings.TrimSpace(doc.Find("h1").First().Text())
 
-	image, _ := doc.Find(".specs-cp-pic-rating a img").Attr("src")
+	image, _ := doc.Find(".specs-photo-main img").First().Attr("src")
+	if image == "" {
+		image, _ = doc.Find(".specs-cp-pic-rating a img").Attr("src")
+	}
 
 	doc.Find("#specs-list table").Each(func(i int, table *goquery.Selection) {
 
