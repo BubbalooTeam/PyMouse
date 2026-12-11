@@ -48,6 +48,72 @@ func GetMiscSettings(userID int64) models.MiscSettings {
 	return settings
 }
 
+func IsAutoMediaEnabled(chatID int64, media string, defaultEnabled, isPrivate bool) bool {
+	if isPrivate {
+		return true
+	}
+	chat := FindChat(chatID)
+	if chat == nil || chat.Settings.AutoMedia == nil {
+		return defaultEnabled
+	}
+	if !chat.Settings.AutoMediaEnabled {
+		return false
+	}
+	enabled, configured := chat.Settings.AutoMedia[media]
+	if !configured {
+		return defaultEnabled
+	}
+	return enabled
+}
+
+func ToggleChatAutoMedia(chatID int64, defaults map[string]bool) models.ChatSettings {
+	settings := GetChatSettings(chatID)
+	if settings.AutoMedia == nil {
+		settings.AutoMedia = copyMediaSettings(defaults)
+	}
+	settings.AutoMediaEnabled = !settings.AutoMediaEnabled
+	database.NewMongoCollection("chats").UpdateOne(bson.M{"chat_id": chatID}, bson.M{
+		"settings.auto-media-enabled": settings.AutoMediaEnabled,
+		"settings.auto-media":         settings.AutoMedia,
+	})
+	return settings
+}
+
+func ToggleAutoMediaProvider(chatID int64, media string, defaultEnabled bool) models.ChatSettings {
+	settings := GetChatSettings(chatID)
+	if !settings.AutoMediaEnabled {
+		return settings
+	}
+	if settings.AutoMedia == nil {
+		settings.AutoMedia = map[string]bool{}
+	}
+	current, configured := settings.AutoMedia[media]
+	if !configured {
+		current = defaultEnabled
+	}
+	settings.AutoMedia[media] = !current
+	database.NewMongoCollection("chats").UpdateOne(bson.M{"chat_id": chatID}, bson.M{
+		"settings.auto-media": settings.AutoMedia,
+	})
+	return settings
+}
+
+func copyMediaSettings(settings map[string]bool) map[string]bool {
+	copy := make(map[string]bool, len(settings))
+	for media, enabled := range settings {
+		copy[media] = enabled
+	}
+	return copy
+}
+
+func GetChatSettings(chatID int64) models.ChatSettings {
+	chat := FindChat(chatID)
+	if chat == nil {
+		return models.ChatSettings{}
+	}
+	return chat.Settings
+}
+
 func ToggleRedirectLastFMToListenBrainz(userID int64) models.MiscSettings {
 	settings := GetMiscSettings(userID)
 	settings.RedirectLastFMToListenBrainz = !settings.RedirectLastFMToListenBrainz

@@ -3,11 +3,28 @@ package telegram
 import (
 	"context"
 	"pymouse/pymouse/config"
+	"pymouse/pymouse/database/repositories"
+	"pymouse/pymouse/middlewares"
 	"strings"
 
 	"github.com/mymmrac/telego"
 	th "github.com/mymmrac/telego/telegohandler"
 )
+
+func Media(name string) th.Predicate {
+	entry, registered := middlewares.Media.Get(name)
+	return func(_ context.Context, update telego.Update) bool {
+		if !registered || update.Message == nil {
+			return false
+		}
+		return repositories.IsAutoMediaEnabled(
+			update.Message.Chat.ID,
+			entry.Key,
+			entry.DefaultEnabled,
+			update.Message.Chat.Type == telego.ChatTypePrivate,
+		)
+	}
+}
 
 func Command(cmd string, botUsername string) th.Predicate {
 	prefixes := []string{"/", "!"}

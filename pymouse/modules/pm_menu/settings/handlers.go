@@ -1,8 +1,11 @@
 package settings
 
 import (
-	"pymouse/pymouse/database/models"
+	"fmt"
 	"pymouse/pymouse/database/repositories"
+	"pymouse/pymouse/helpers/admin"
+	"pymouse/pymouse/helpers/i18n"
+	"pymouse/pymouse/middlewares"
 	"strings"
 
 	"github.com/mymmrac/telego"
@@ -10,123 +13,124 @@ import (
 	"github.com/mymmrac/telego/telegoutil"
 )
 
-const settingsText = `Hello! My name is qqqcriolo, I am a multifunctional bot created to help you with various tasks and provide entertainment for your group! Take a look at the modules below to get an idea of some things I can help you with.
-
-Main commands:
-- /start - Checks if the bot is active and working, also provides menu options.
-- /help - Provides information about the bot's modules and how to use them.
-- /lang - Allows you to change the bot's language to your desired language.
-
-All commands can be used with: ! or / as a prefix
-
-Settings`
-
-func menu(settings models.NowListeningSettings) *telego.InlineKeyboardMarkup {
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: "Modules", CallbackData: "settings|modules"}},
-		{{Text: "🌐 Language", CallbackData: "LangMenu|SettingsBack|LangMenu"}},
-	}}
-}
-
-func modules(settings models.NowListeningSettings) *telego.InlineKeyboardMarkup {
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: "Now Listening", CallbackData: "settings|now-listening"}},
-		{{Text: "Misc", CallbackData: "settings|misc"}},
-		{{Text: "‹ Back", CallbackData: "settings|root"}},
-	}}
-}
-
-func misc(settings models.MiscSettings) *telego.InlineKeyboardMarkup {
-	left := "🔴"
-	if settings.RedirectLastFMToListenBrainz {
-		left = "🟢"
-	}
-	right := "🔴"
-	if settings.RedirectLastFMToStatsFM {
-		right = "🟢"
-	}
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: left + " Redirect LT Calls to LB", CallbackData: "settings|misc|lfm-lb"}},
-		{{Text: right + " Redirect LT Calls to SF", CallbackData: "settings|misc|lfm-sf"}},
-		{{Text: "‹ Back", CallbackData: "settings|modules"}},
-	}}
-}
-
-func nowListening(settings models.NowListeningSettings) *telego.InlineKeyboardMarkup {
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: "Style: " + formatStyleName(settings.Style), CallbackData: "settings|style"}},
-		{{Text: "‹ Back", CallbackData: "settings|modules"}},
-	}}
-}
-
-func styles(settings models.NowListeningSettings) *telego.InlineKeyboardMarkup {
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: "New" + selected(settings.Style, "new"), CallbackData: "settings|style|new"}},
-		{{Text: "New-2" + selected(settings.Style, "new-2"), CallbackData: "settings|style|new-2"}},
-		{{Text: "Old" + selected(settings.Style, "old"), CallbackData: "settings|style|old"}},
-		{{Text: "‹ Back", CallbackData: "settings|now-listening"}},
-	}}
-}
-
-func formatStyleName(style string) string {
-	switch style {
-	case "new-2":
-		return "New-2"
-	case "old":
-		return "Old"
-	default:
-		return "New"
-	}
-}
-
-func selected(current, value string) string {
-	if current == value {
-		return " ✓"
-	}
-	return ""
-}
-
 func SettingsMessage(ctx *telegohandler.Context, update telego.Update) error {
+	if update.Message == nil {
+		return nil
+	}
 	chatID := update.Message.Chat.ID
-	settings := repositories.GetNowListeningSettings(update.Message.From.ID)
-	_, err := ctx.Bot().SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(chatID), Text: settingsText, ReplyMarkup: menu(settings)})
+	chat := update.Message.Chat
+	l := i18n.Locale(chat)
+	text := fmt.Sprintf(l("settings.text"), ctx.Bot().Username())
+	showGroup := chat.Type != telego.ChatTypePrivate
+	if showGroup {
+		if !admin.CheckAdmin(ctx, update, ctx.Bot(), 0, l) {
+			showGroup = false
+		} else {
+			text += l("settings.admin-text")
+		}
+	}
+	_, err := ctx.Bot().SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(chatID), Text: text, ReplyMarkup: menu(l, showGroup, update.Message.From.ID), ParseMode: "HTML"})
 	return err
 }
 
 func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 	cb := update.CallbackQuery
+	if cb == nil || cb.Message == nil {
+		return nil
+	}
+	chat := cb.Message.GetChat()
+	l := i18n.Locale(chat)
+	parts := strings.Split(cb.Data, "|")
+	if len(parts) == 1 && parts[0] == "SettingsBack" {
+		parts = []string{"settings", "root"}
+	} else if len(parts) == 1 && parts[0] == "SettingsGroupBack" {
+		parts = []string{"settings", "group"}
+	} else if len(parts) == 1 && parts[0] == "SettingsUserBack" {
+		parts = []string{"settings", "user"}
+	}
+	if len(parts) < 2 {
+		return nil
+	}
+	ownerID := int64(0)
+	if len(parts) >= 3 && strings.HasPrefix(parts[len(parts)-1], "owner:") {
+		_, _ = fmt.Sscanf(parts[len(parts)-1], "owner:%d", &ownerID)
+		parts = parts[:len(parts)-1]
+	}
+	if ownerID != 0 && cb.From.ID != ownerID {
+		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: l("settings.user-settings-owner-only"), ShowAlert: true})
+	}
+	if len(parts) >= 3 && parts[1] == "auto-media" && parts[2] == "noop" {
+		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
+	}
+	route := parts[1]
+	showGroup := chat.Type != telego.ChatTypePrivate && (strings.HasSuffix(route, "-group") || route == "root-group" || route == "group" || route == "group-options" || route == "auto-media")
+	if showGroup && !admin.CheckAdmin(ctx, update, ctx.Bot(), 0, l) {
+		return nil
+	}
+	if strings.HasSuffix(route, "-group") && route != "root-group" {
+		parts[1] = strings.TrimSuffix(route, "-group")
+	}
+	if parts[1] == "group" || parts[1] == "group-options" || parts[1] == "root-group" || parts[1] == "auto-media" {
+		if !admin.CheckAdmin(ctx, update, ctx.Bot(), 0, l) {
+			return nil
+		}
+	}
 	settings := repositories.GetNowListeningSettings(cb.From.ID)
 	miscSettings := repositories.GetMiscSettings(cb.From.ID)
-	parts := split(cb.Data)
+	chatSettings := repositories.GetChatSettings(chat.ID)
 	if len(parts) >= 3 && parts[1] == "style" {
 		settings = repositories.SetNowListeningStyle(cb.From.ID, parts[2])
 	}
-	if len(parts) >= 3 && parts[1] == "misc" && parts[2] == "lfm-lb" {
+	if len(parts) >= 3 && parts[1] == "redirects" && parts[2] == "lfm-lb" {
 		miscSettings = repositories.ToggleRedirectLastFMToListenBrainz(cb.From.ID)
 	}
-	if len(parts) >= 3 && parts[1] == "misc" && parts[2] == "lfm-sf" {
+	if len(parts) >= 3 && parts[1] == "redirects" && parts[2] == "lfm-sf" {
 		miscSettings = repositories.ToggleRedirectLastFMToStatsFM(cb.From.ID)
 	}
-	markup := menu(settings)
-	text := settingsText
-	if len(parts) >= 2 && parts[1] == "modules" {
-		text, markup = "Modules", modules(settings)
+	if len(parts) >= 3 && parts[1] == "auto-media" && parts[2] == "toggle" {
+		defaults := make(map[string]bool)
+		for _, media := range middlewares.Media.GetRegistered() {
+			defaults[media.Key] = media.DefaultEnabled
+		}
+		chatSettings = repositories.ToggleChatAutoMedia(chat.ID, defaults)
+	}
+	if len(parts) >= 4 && parts[1] == "auto-media" && parts[2] == "media" {
+		if media, ok := middlewares.Media.Get(parts[3]); ok {
+			chatSettings = repositories.ToggleAutoMediaProvider(chat.ID, media.Key, media.DefaultEnabled)
+		}
+	}
+	markup := menu(l, showGroup, cb.From.ID)
+	text := fmt.Sprintf(l("settings.text"), ctx.Bot().Username())
+	if showGroup {
+		text += l("settings.admin-text")
+	}
+	if len(parts) >= 2 && (parts[1] == "root" || parts[1] == "root-group") {
+		// Root settings page.
+	} else if len(parts) >= 2 && (parts[1] == "user" || parts[1] == "user-group") {
+		text, markup = l("settings.user-settings"), userMenu(l, chat.Type != telego.ChatTypePrivate, cb.From.ID)
+	} else if len(parts) >= 2 && parts[1] == "streaming" {
+		text, markup = l("settings.streaming"), streamingMenu(l)
+	} else if len(parts) >= 2 && parts[1] == "group" {
+		text, markup = l("settings.group-settings"), groupMenu(l)
+	} else if len(parts) >= 2 && parts[1] == "auto-media" {
+		text, markup = "<b>"+l("settings.auto-media")+"</b>", autoMediaMenu(l, chatSettings)
 	}
 	if len(parts) >= 2 && parts[1] == "now-listening" {
-		text, markup = "Now Listening", nowListening(settings)
+		text, markup = l("settings.now-listening"), nowListening(l, settings, showGroup)
 	}
 	if len(parts) >= 2 && parts[1] == "style" {
-		text, markup = "Style", styles(settings)
+		text, markup = "<b>"+l("settings.style")+"</b>\n\n"+l("settings.style-description"), styleMenu(l, settings)
 	}
-	if len(parts) >= 2 && parts[1] == "misc" {
-		text, markup = "Misc", misc(miscSettings)
+	if len(parts) >= 2 && parts[1] == "redirects" {
+		text, markup = "<b>"+l("settings.integrations")+"</b>\n\n"+l("settings.integrations-description"), redirects(l, miscSettings)
 	}
-	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(cb.Message.GetChat().ID), MessageID: cb.Message.GetMessageID(), Text: text, ReplyMarkup: markup}); err != nil {
+	if len(parts) >= 2 && parts[1] == "group-options" {
+		text, markup = "<b>"+l("settings.group-settings")+"</b>\n\n"+l("settings.group-description"), groupMenu(l)
+	}
+	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: cb.Message.GetMessageID(), Text: text, ReplyMarkup: markup, ParseMode: "HTML"}); err != nil {
 		if !strings.Contains(err.Error(), "message is not modified") {
 			return err
 		}
 	}
 	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
 }
-
-func split(value string) []string { return strings.Split(value, "|") }

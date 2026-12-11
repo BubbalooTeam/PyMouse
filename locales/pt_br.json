@@ -318,20 +318,28 @@
         "start-group": "<b>Olá! Meu nome é %s!</b>"
     },
     "settings": {
-        "text": "Olá! Meu nome é %s, sou um bot multifuncional criado para te ajudar com diversas tarefas e trazer entretenimento para o seu grupo! Dê uma olhada nos módulos abaixo para ter uma ideia de algumas coisas com que posso te ajudar.\n\nComandos principais:\n- /start - Verifica se o bot está ativo e funcionando, além de oferecer opções de menu.\n- /help - Fornece informações sobre os módulos do bot e como usá-los.\n- /lang - Permite alterar o idioma do bot para o idioma desejado.\n\nTodos os comandos podem ser usados com: ! ou / como prefixo\n\nConfigurações",
-        "modules": "Módulos",
-        "now-listening": "Tocando agora",
-        "misc": "Diversos",
-        "style": "Estilo",
-        "style-name": "Estilo: %s",
+        "text": "<b>Olá, meu nome é %s e seja bem-vindo à página de configurações!</b>\n\nAqui, você pode configurar e personalizar o funcionamento do bot. Utilize os botões de navegação abaixo para explorar todas as opções disponíveis e ajustar as configurações conforme suas necessidades.",
+        "admin-text": "\n\n<i>ℹ️ Como administrador, você também tem acesso a opções adicionais que permitem configurar e gerenciar o funcionamento do bot neste chat. Essas configurações podem afetar todos os membros, portanto, utilize-as com cuidado.</i>",
+        "user-config": "Config. de usuário",
+        "group-config": "Config. do grupo",
+        "user-settings": "Configurações do usuário",
+        "group-settings": "Configurações do grupo",
+        "media": "Mídia",
+        "auto-media": "Auto-mídia",
+        "media-tiktok": "TikTok",
+        "streaming": "Streaming",
+        "integrations": "Integrações de streaming",
+        "style": "Estilo do cartão",
         "styles": {
             "new": "Novo",
             "new-2": "Novo-2",
             "old": "Antigo"
         },
-        "redirect-lt-lb": "Redirecionar chamadas do LT para o LB",
-        "redirect-lt-sf": "Redirecionar chamadas do LT para o SF",
-        "back": "‹ Voltar"
+        "redirect-lt-lb": "Usar ListenBrainz nas chamadas do Last.fm",
+        "redirect-lt-sf": "Usar stats.fm nas chamadas do Last.fm",
+        "style-description": "Escolha o visual dos cartões de reprodução exibidos pelo bot.",
+        "integrations-description": "Escolha qual serviço de streaming será usado quando alguém utilizar os comandos do Last.fm.",
+        "group-description": "Altere o idioma usado pelo bot neste grupo."
     },
     "translator": {
         "translating": "<b>Traduzindo seu texto. Por favor, aguarde...</b>",

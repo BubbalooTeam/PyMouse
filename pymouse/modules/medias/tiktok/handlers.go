@@ -5,21 +5,28 @@ import (
 	"os"
 	"strings"
 
+	"pymouse/pymouse/helpers/i18n"
+	"pymouse/pymouse/helpers/utils"
+
 	"github.com/mymmrac/telego"
 	"github.com/mymmrac/telego/telegohandler"
 	"github.com/mymmrac/telego/telegoutil"
-	"pymouse/pymouse/helpers/i18n"
-	"pymouse/pymouse/helpers/utils"
 )
 
 const mediaGroupLimit = 10
 
 func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
-	bot := ctx.Bot()
-	l := i18n.Locale(update.Message.Chat)
+	if update.Message == nil {
+		return nil
+	}
 	query := strings.TrimSpace(utils.GetArgs(update))
 	if query == "" {
-		_, _ = bot.SendMessage(ctx, &telego.SendMessageParams{
+		query = strings.TrimRight(strings.TrimSpace(update.Message.Text), ".,!?)]}")
+	}
+	bot := ctx.Bot()
+	l := i18n.Locale(update.Message.Chat)
+	if query == "" {
+		bot.SendMessage(ctx, &telego.SendMessageParams{
 			ChatID:          telegoutil.ID(update.Message.Chat.ID),
 			Text:            l("tiktok-dl.checkers.no-args"),
 			ParseMode:       "HTML",
@@ -28,7 +35,7 @@ func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
 		return nil
 	}
 	if !strings.Contains(query, "tiktok.com/") {
-		_, _ = bot.SendMessage(ctx, &telego.SendMessageParams{
+		bot.SendMessage(ctx, &telego.SendMessageParams{
 			ChatID:          telegoutil.ID(update.Message.Chat.ID),
 			Text:            l("tiktok-dl.checkers.invalid-url"),
 			ParseMode:       "HTML",
@@ -39,7 +46,7 @@ func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
 
 	download, err := DownloadPost(context.Background(), query)
 	if err != nil {
-		_, _ = bot.SendMessage(ctx, &telego.SendMessageParams{
+		bot.SendMessage(ctx, &telego.SendMessageParams{
 			ChatID:          telegoutil.ID(update.Message.Chat.ID),
 			Text:            l("tiktok-dl.checkers.download-failed"),
 			ParseMode:       "HTML",

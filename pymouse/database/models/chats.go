@@ -1,8 +1,14 @@
 package models
 
 type ChatsInformations struct {
-	ChatID    int64  `bson:"chat_id,omitempty" json:"chat_id,omitempty"`
-	Username  string `bson:"username" json:"username" default:"nil"`
-	ChatTitle string `bson:"chat_title" json:"chat_title" default:"nil"`
-	Language  string `bson:"language" json:"language" default:"en_us"`
+	ChatID    int64        `bson:"chat_id,omitempty" json:"chat_id,omitempty"`
+	Username  string       `bson:"username" json:"username" default:"nil"`
+	ChatTitle string       `bson:"chat_title" json:"chat_title" default:"nil"`
+	Language  string       `bson:"language" json:"language" default:"en_us"`
+	Settings  ChatSettings `bson:"settings,omitempty" json:"settings,omitempty"`
+}
+
+type ChatSettings struct {
+	AutoMediaEnabled bool            `bson:"auto-media-enabled" json:"auto-media-enabled"`
+	AutoMedia        map[string]bool `bson:"auto-media,omitempty" json:"auto-media,omitempty"`
 }

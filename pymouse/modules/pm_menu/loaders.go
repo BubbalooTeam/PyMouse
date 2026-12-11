@@ -39,5 +39,5 @@ func LoadModule(bS *client.BotStruct) {
 	bS.Handler.Handle(start.StartBackCallback, th.CallbackDataMatches(regexp.MustCompile(`^StartBack$`)))
 	// Settings menu: /settings -> modules -> now listening -> options.
 	bS.Handler.Handle(settings.SettingsMessage, telegram.Command("settings", bS.Client.Username()))
-	bS.Handler.Handle(settings.SettingsCallback, th.CallbackDataMatches(regexp.MustCompile(`^(?:settings\|.*|SettingsBack)$`)))
+	bS.Handler.Handle(settings.SettingsCallback, th.CallbackDataMatches(regexp.MustCompile(`^(?:settings\|.*|SettingsBack|SettingsGroupBack|SettingsUserBack)$`)))
 }
