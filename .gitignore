@@ -3,6 +3,10 @@ pymouse/downloads
 *.log
 youtubeCookies.txt
 
+# Apple Color Emoji is ~116 MB (over GitHub's 100 MB file limit), so it stays
+# on disk and is loaded at runtime instead of being committed/embedded.
+pymouse/assets/fonts/emoji/*.ttf
+
 # compiled binary (local builds + server deploy target)
 /bin/
 /dist/

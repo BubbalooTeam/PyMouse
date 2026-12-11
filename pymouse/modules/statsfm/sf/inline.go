@@ -32,10 +32,12 @@ func NowPlayingInline(ctx *telegohandler.Context, query telego.InlineQuery) erro
 	// Inline queries have no chat, but the caller's language preference is
 	// stored per-user (same path PM chats use). Pass the user id as a private
 	// chat so i18n.Locale -> GetChatLanguage resolves it; falls back to en_us.
-	l := i18n.Locale(telego.Chat{
+	chat := telego.Chat{
 		ID:   query.From.ID,
 		Type: telego.ChatTypePrivate,
-	})
+	}
+	l := i18n.Locale(chat)
+	language := i18n.Language(chat)
 
 	username := repositories.GetStatsFMUsername(query.From.ID)
 
@@ -71,7 +73,7 @@ func NowPlayingInline(ctx *telegohandler.Context, query telego.InlineQuery) erro
 	if imageURL == "" {
 		imageURL = "https://telegra.ph/file/bdcf492162713ea5633a1.jpg"
 	}
-	listeningText := getListeningText(trackInfo, l)
+	listeningText := getListeningText(trackInfo, l, language)
 
 	settings := repositories.GetNowListeningSettings(query.From.ID)
 

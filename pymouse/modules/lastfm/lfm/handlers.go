@@ -17,7 +17,9 @@ import (
 
 func NowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 	bot := ctx.Bot()
-	l := i18n.Locale(update.Message.Chat)
+	chat := update.Message.Chat
+	l := i18n.Locale(chat)
+	language := i18n.Language(chat)
 
 	glabClient := grab.NewClient()
 
@@ -63,7 +65,7 @@ func NowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 		return nil
 	}
 
-	listeningText := getListeningText(trackInfo, l)
+	listeningText := getListeningText(trackInfo, l, language)
 	imageURL := trackInfo.Image
 	if imageURL == "" {
 		imageURL = "https://telegra.ph/file/bdcf492162713ea5633a1.jpg"

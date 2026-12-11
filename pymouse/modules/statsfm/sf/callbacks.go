@@ -26,10 +26,11 @@ const recentLimit = 5
 func fontSet() scrobblecard.Fonts {
 	return scrobblecard.Fonts{
 		OpenSans: "pymouse/assets/fonts/opensans.ttf",
-		Poppins:  "pymouse/assets/fonts/poppins-semibolditalic.ttf",
+		Rounded:  "pymouse/assets/fonts/SF-Pro-Rounded-Semibold.otf",
 		Arial:    "pymouse/assets/fonts/arial.ttf",
 		Unicode:  "pymouse/assets/fonts/notosans-unicode.ttf",
 		CJK:      "pymouse/assets/fonts/notosanscjk-sc.otf",
+		Emoji:    "pymouse/assets/fonts/emoji/AppleColorEmoji-Linux.ttf",
 	}
 }
 
@@ -82,13 +83,21 @@ func ExpandRecent(ctx *telegohandler.Context, update telego.Update) error {
 		entries = append(entries, scrobblecard.RecentEntry{
 			Track:  t.Track,
 			Artist: t.Artist,
+			Image:  t.Image,
 			Now:    t.Now,
 		})
 	}
 
 	imgPath, err := scrobblecard.DrawRecentScrobble(
-		scrobblecard.ScrobbleDir("statsfm"), username, entries, fontSet(),
-		l("statsfm.recent.header"), l("statsfm.recent.now-label"),
+		scrobblecard.ScrobbleDir("statsfm"),
+		scrobblecard.RecentOptions{
+			Username: username,
+			Entries:  entries,
+			Fonts:    fontSet(),
+			Header:   l("statsfm.recent.header"),
+			Avatar:   scrobblecard.FetchTelegramAvatar(ctx, bot, ownerID),
+			Grab:     grab.NewClient(),
+		},
 	)
 	if err != nil {
 		return denyOthers(bot, ctx, callback.ID, l("statsfm.nowplaying.error"))
@@ -129,7 +138,9 @@ func ExpandRecent(ctx *telegohandler.Context, update telego.Update) error {
 func BackToNowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 	bot := ctx.Bot()
 	callback := update.CallbackQuery
-	l := i18n.Locale(callback.Message.GetChat())
+	chat := callback.Message.GetChat()
+	l := i18n.Locale(chat)
+	language := i18n.Language(chat)
 
 	ownerID, ok := parseOwner(callback.Data, callback.From.ID)
 	if !ok {
@@ -149,7 +160,7 @@ func BackToNowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 	if imageURL == "" {
 		imageURL = "https://telegra.ph/file/bdcf492162713ea5633a1.jpg"
 	}
-	listeningText := getListeningText(trackInfo, l)
+	listeningText := getListeningText(trackInfo, l, language)
 
 	settings := repositories.GetNowListeningSettings(ownerID)
 

@@ -213,7 +213,7 @@
             "is-listening": "Está ouvindo",
             "no-username-set": "<b>Você não definiu um nome de usuário do Last.fm.</b>\n\n<b>Uso:</b> <code>/set [usuário]</code>",
             "no-scrobbles": "<b>Nenhuma música foi ouvida pelo usuário.</b>",
-            "userplaycount": " pela %dª vez",
+            "userplaycount": "\npela %s vez",
             "was-listening": "Estava ouvindo",
             "loved": "curtiu essa música",
             "error": "<b>Ocorreu um erro ao obter as informações de reprodução do usuário.</b>"
@@ -270,7 +270,7 @@
             "is-listening": "Está ouvindo",
             "no-username-set": "<b>Você não definiu um nome de usuário do stats.fm.</b>\n\n<b>Uso:</b> <code>/set sf [usuário]</code>",
             "no-scrobbles": "<b>Nenhuma música foi ouvida pelo usuário.</b>",
-            "userplaycount": " pela %dª vez",
+            "userplaycount": "\npela %s vez",
             "was-listening": "Estava ouvindo",
             "error": "<b>Ocorreu um erro ao obter as informações de reprodução do usuário.</b>"
         },

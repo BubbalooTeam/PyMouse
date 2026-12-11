@@ -30,25 +30,41 @@ import (
 
 // Fonts holds the bundled font paths (relative to pymouse/assets) used to
 // render a card. Unicode/CJK are fallbacks for scripts the Latin fonts don't
-// cover; either may be left empty to skip that fallback.
+// cover; either may be left empty to skip that fallback. Emoji is the optional
+// color emoji font loaded from disk (see emoji.go).
 type Fonts struct {
 	OpenSans string
-	Poppins  string
-	Arial    string
+	// Rounded is SF Pro Rounded Semibold, the general-purpose face.
+	Rounded string
+	Arial   string
 	// Unicode covers Latin/Cyrillic/Greek (used when text is non-ASCII
 	// but contains no CJK characters).
 	Unicode string
 	// CJK covers Chinese/Japanese/Korean (and also Latin/Cyrillic,
 	// so it is used alone when any CJK rune is present).
 	CJK string
+	// Emoji covers color emoji in titles/artists. Optional.
+	Emoji string
 }
 
 // RecentEntry is one row of a DrawRecentScrobble list.
 type RecentEntry struct {
 	Track  string
 	Artist string
-	Now    bool // currently playing -> labeled with nowLabel instead of a number
-	Loved  bool // prefixed with a heart glyph
+	Image  string // album art URL; may be empty
+	Now    bool   // currently playing -> shows the headphones glyph
+	Loved  bool   // reserved for future use
+}
+
+// RecentOptions configures the "últimas faixas" card.
+type RecentOptions struct {
+	Username string
+	Entries  []RecentEntry
+	Fonts    Fonts
+	Header   string // localized caption, e.g. "últimas faixas"
+	Avatar   image.Image
+	// Grab downloads album art. A client is created when nil.
+	Grab *grab.Client
 }
 
 // CardStyle controls the visual treatment of now-listening cards.
@@ -178,30 +194,6 @@ func darken(img image.Image, factor float64) image.Image {
 	}
 
 	return dst
-}
-
-func truncate(dc *gg.Context, text string, max float64) string {
-	w, _ := dc.MeasureString(text)
-
-	if w <= max {
-		return text
-	}
-
-	runes := []rune(text)
-
-	for len(runes) > 0 {
-		runes = runes[:len(runes)-1]
-
-		s := string(runes) + "..."
-
-		w, _ := dc.MeasureString(s)
-
-		if w <= max {
-			return s
-		}
-	}
-
-	return text
 }
 
 func checkUnicode(s string) bool {
@@ -394,12 +386,12 @@ func DrawScrobbleWithOptions(
 
 	// fonts
 	openSans := loadFont(fonts.OpenSans, 19)
-	poppins := loadFont(fonts.Poppins, 18)
+	rounded := loadFont(fonts.Rounded, 18)
 	arial := loadFont(fonts.Arial, 21)
 	arial23 := loadFont(fonts.Arial, 17)
 
 	// Pan-Unicode fallbacks for non-Latin scripts.
-	// The Latin-only fonts (Poppins/OpenSans/Arial bundled here) do not
+	// The Latin-only fonts (SF Pro Rounded/OpenSans/Arial bundled here) do not
 	// carry Cyrillic, Greek or CJK glyphs, so those runes render as
 	// nothing. We swap in a font that actually covers the script:
 	//   - any CJK rune  -> CJK font (also covers Latin/Cyrillic, so a
@@ -433,38 +425,23 @@ func DrawScrobbleWithOptions(
 	}
 
 	dc.SetColor(textColor)
+	emoji := emojiFor(fonts.Emoji)
 
 	// username
-	dc.SetFontFace(poppins)
-	dc.DrawString(
-		truncate(dc, username, 250),
-		248,
-		42,
-	)
+	drawRichAnchored(dc, username, rounded, emoji, 18, 248, 42, 0, 250)
 
-	// listening
-	dc.SetFontFace(openSans)
-	dc.DrawString(
-		listening,
-		248,
-		77,
-	)
+	// listening (a locale may break the playcount onto a smaller second line)
+	statusLines := splitListeningLines(listening)
+	drawRichAnchored(dc, statusLines[0], openSans, emoji, 19, 248, 77, 0, 0)
+	if len(statusLines) > 1 {
+		drawRichAnchored(dc, statusLines[1], arial23, emoji, 17, 248, 95, 0, 0)
+	}
 
 	// song
-	dc.SetFontFace(songFont)
-	dc.DrawString(
-		truncate(dc, songName, 315),
-		248,
-		140,
-	)
+	drawRichAnchored(dc, songName, songFont, emoji, 21, 248, 140, 0, 315)
 
 	// artist
-	dc.SetFontFace(artistFont)
-	dc.DrawString(
-		truncate(dc, artistName, 315),
-		248,
-		175,
-	)
+	drawRichAnchored(dc, artistName, artistFont, emoji, 17, 248, 175, 0, 315)
 
 	// loved
 	if loved && heartIconPath != "" {
@@ -539,8 +516,8 @@ func processArtists(artistName string) (string, bool) {
 }
 
 // faceSupportsText reports whether every rune in s has a glyph in face. This
-// keeps accented Latin (very common in track titles) on Poppins instead of
-// unnecessarily falling back to a pan-Unicode font.
+// keeps accented Latin (very common in track titles) on SF Pro Rounded instead
+// of unnecessarily falling back to a pan-Unicode font.
 func faceSupportsText(face font.Face, s string) bool {
 	ot, ok := face.(*opentype.Face)
 	if !ok || ot == nil {
@@ -607,6 +584,21 @@ func progressiveBlurBackground(coverImg image.Image, w, h int) *image.NRGBA {
 	return out
 }
 
+// splitListeningLines splits a localized listening status into at most two
+// lines, trimming the whitespace around each one. Locales insert a "\n" before
+// the optional playcount so the card can render it as a smaller second line
+// instead of truncating the whole status.
+func splitListeningLines(text string) []string {
+	parts := strings.SplitN(text, "\n", 2)
+	for i, part := range parts {
+		parts[i] = strings.TrimSpace(part)
+	}
+	if len(parts) > 1 && parts[1] == "" {
+		return parts[:1]
+	}
+	return parts
+}
+
 func drawNewCard(
 	dc *gg.Context,
 	coverImg image.Image,
@@ -619,8 +611,8 @@ func drawNewCard(
 	squareCover bool,
 ) {
 	const (
-		titleBoldPath  = "fonts/poppins-bold.ttf"
-		titleHeavyPath = "fonts/poppins-black.ttf"
+		titleBoldPath  = "fonts/SF-Pro-Rounded-Bold.otf"
+		titleHeavyPath = "fonts/SF-Pro-Rounded-Heavy.otf"
 	)
 
 	sx := cardScaleX
@@ -634,21 +626,27 @@ func drawNewCard(
 	dc.DrawRectangle(0, 0, CardWidth, CardHeight)
 	dc.Fill()
 
-	// 2. Fonts: Poppins Black (93% opacity) & Bold (38% opacity for status).
-	// Sizes are the original 600x250 design values scaled to the output.
+	// 2. Fonts: SF Pro Rounded Heavy (93% opacity) & Bold (38% opacity for
+	// status). Sizes are the original 600x250 design values scaled to the
+	// output.
+	emoji := emojiFor(fonts.Emoji)
 	heavyUser := loadFont(titleHeavyPath, 21*sx)
 	boldStatus := loadFont(titleBoldPath, 16*sx)
+	smallStatus := loadFont(titleBoldPath, 12*sx)
 	heavyTitle := loadFont(titleHeavyPath, 23*sx)
 	heavyArtists := loadFont(titleHeavyPath, 16.5*sx)
 
 	var uniTitle, uniSub, cjkTitle, cjkSub font.Face
+	var uniStatusSm, cjkStatusSm font.Face
 	if fonts.Unicode != "" {
 		uniTitle = loadFont(fonts.Unicode, 23*sx)
 		uniSub = loadFont(fonts.Unicode, 16.5*sx)
+		uniStatusSm = loadFont(fonts.Unicode, 12*sx)
 	}
 	if fonts.CJK != "" {
 		cjkTitle = loadFont(fonts.CJK, 23*sx)
 		cjkSub = loadFont(fonts.CJK, 16.5*sx)
+		cjkStatusSm = loadFont(fonts.CJK, 12*sx)
 	}
 
 	// 3. Album cover: (43, 35), rx=26, object-fit: cover. New uses a 306x148
@@ -688,23 +686,27 @@ func drawNewCard(
 
 	// Username (top-right, right-aligned at x=506, y=60, Heavy 93%).
 	dc.SetRGBA255(255, 255, 255, 237)
-	dc.SetFontFace(pickFace(username, heavyUser, uniTitle, cjkTitle))
-	dc.DrawStringAnchored(truncate(dc, username, 145*sx), 506*sx, 60*sy, 1, 0)
+	drawRichAnchored(dc, username, pickFace(username, heavyUser, uniTitle, cjkTitle), emoji, 21*sx, 506*sx, 60*sy, 1, 145*sx)
 
 	// Listening status (below username, right-aligned at x=506, y=76, Bold 38%).
-	// The design uses lowercase copy with no trailing period.
+	// The design uses lowercase copy with no trailing period. Translations put
+	// the optional playcount on its own line (e.g. "está ouvindo\npela 10ª
+	// vez"), drawn smaller right below the status so it never gets truncated.
 	statusText := strings.ToLower(strings.TrimRight(strings.TrimSpace(listening), "."))
+	statusLines := splitListeningLines(statusText)
 	dc.SetRGBA255(255, 255, 255, 97)
-	dc.SetFontFace(pickFace(statusText, boldStatus, uniSub, cjkSub))
-	dc.DrawStringAnchored(truncate(dc, statusText, 145*sx), 506*sx, 76*sy, 1, 0)
+	drawRichAnchored(dc, statusLines[0], pickFace(statusLines[0], boldStatus, uniSub, cjkSub), emoji, 16*sx, 506*sx, 76*sy, 1, 145*sx)
+	if len(statusLines) > 1 {
+		drawRichAnchored(dc, statusLines[1], pickFace(statusLines[1], smallStatus, uniStatusSm, cjkStatusSm), emoji, 12*sx, 506*sx, 91*sy, 1, 145*sx)
+	}
 
 	// Supernova ENT conditional extraction.
 	displayArtists, showSupernova := processArtists(artistName)
 
-	// Track title (below cover, x=43, y=209, Poppins Black 93%).
+	// Track title (below cover, x=43, y=209, Heavy 93%). Emoji get rendered
+	// from the color emoji font so titles like "🎵 Song" keep their glyphs.
 	dc.SetRGBA255(255, 255, 255, 237)
-	dc.SetFontFace(pickFace(songName, heavyTitle, uniTitle, cjkTitle))
-	dc.DrawString(truncate(dc, songName, 524*sx), 43*sx, 209*sy)
+	drawRichAnchored(dc, songName, pickFace(songName, heavyTitle, uniTitle, cjkTitle), emoji, 23*sx, 43*sx, 209*sy, 0, 524*sx)
 
 	// Artists (below title, x=43, y=226, same muted colour as the status line).
 	artistsMaxW := 524 * sx
@@ -712,8 +714,7 @@ func drawNewCard(
 		artistsMaxW = 415 * sx
 	}
 	dc.SetRGBA255(255, 255, 255, 97)
-	dc.SetFontFace(pickFace(displayArtists, heavyArtists, uniSub, cjkSub))
-	dc.DrawString(truncate(dc, displayArtists, artistsMaxW), 43*sx, 226*sy)
+	drawRichAnchored(dc, displayArtists, pickFace(displayArtists, heavyArtists, uniSub, cjkSub), emoji, 16.5*sx, 43*sx, 226*sy, 0, artistsMaxW)
 
 	// Conditional Supernova wordmark (bottom-right), only when the artist list
 	// contains "Supernova Ent" (case-insensitive). It is an SVG asset, not text.
@@ -760,7 +761,7 @@ func drawCoverArt(dc *gg.Context, img image.Image, x, y, w, h, radius float64, c
 
 // drawAvatarInitial renders the fallback avatar used when the user has no
 // profile photo: a translucent rounded tile (same tint as the empty album
-// placeholder) with the first initial centred in Poppins Black.
+// placeholder) with the first initial centred in SF Pro Rounded Black.
 func drawAvatarInitial(
 	dc *gg.Context,
 	username string,
@@ -773,7 +774,7 @@ func drawAvatarInitial(
 
 	initial := avatarInitial(username)
 	initialSize := size * 0.48
-	face := loadFont("fonts/poppins-black.ttf", initialSize)
+	face := loadFont("fonts/SF-Pro-Rounded-Black.otf", initialSize)
 
 	var uniFace, cjkFace font.Face
 	if fonts.Unicode != "" {
@@ -797,65 +798,186 @@ func drawAvatarInitial(
 	dc.DrawString(initial, baselineX, baselineY)
 }
 
-// DrawRecentScrobble renders a vertical list of recent tracks for the "+"
-// expand view. Layout: same dark background as the now-playing card, with each
-// entry on its own line ("1. track — artist"), the first one flagged as
-// now-playing if applicable. Height grows with the number of entries.
-func DrawRecentScrobble(
-	downloadDir string,
-	username string,
-	entries []RecentEntry,
-	fonts Fonts,
-	header string,
-	nowLabel string,
-) (string, error) {
+// DrawRecentScrobble renders the "últimas faixas" list: the user's recent
+// albums as a heavily blurred, stacked backdrop, with a rounded avatar and one
+// row per track (rank, cover, title, artist). A now-playing row keeps its
+// numeric rank and gets a small headphones icon, matching the current design.
+func DrawRecentScrobble(downloadDir string, opts RecentOptions) (string, error) {
 	if err := os.MkdirAll(downloadDir, 0755); err != nil {
 		return "", err
 	}
 
 	const (
-		width     = 600
-		rowH      = 38
-		headerH   = 95 // leaves a gap below the header text (subtitle at y=62)
-		marginX   = 30.0
-		listMaxPx = 520.0 // truncate width for "N. track — artist"
+		designW   = 600.0
+		rowH      = 45.0
+		headerH   = 92.0
+		bottomPad = 23.0
+		// Covers behind the list: three 600x93 strips at these design-space
+		// y offsets (from the reference SVG).
+		stripH = 93.0
 	)
-	height := headerH + rowH*len(entries) + 20
+	entries := opts.Entries
+	if len(entries) == 0 {
+		return "", fmt.Errorf("no recent entries to draw")
+	}
+
+	designH := headerH + rowH*float64(len(entries)) + bottomPad
+	scale := float64(CardWidth) / designW
+	width := CardWidth
+	height := int(math.Round(designH * scale))
+	sx := scale
 
 	dc := gg.NewContext(width, height)
 	dc.SetRGB255(18, 18, 18)
 	dc.Clear()
 
-	// Header: username + caption (e.g. "recent tracks").
-	poppins := loadFont(fonts.Poppins, 22)
-	arial := loadFont(fonts.Arial, 18)
-
-	dc.SetColor(color.White)
-	dc.SetFontFace(poppins)
-	dc.DrawString(username, marginX, 40)
-
-	dc.SetFontFace(arial)
-	dc.SetRGB255(170, 170, 170)
-	dc.DrawString(header, marginX, 62)
-	dc.SetColor(color.White)
-
-	// Rows. The now-playing entry (if any) is labeled with nowLabel instead of
-	// a number; the remaining entries are numbered sequentially, so a 5-row
-	// list reads: current, 2, 3, 4, 5.
-	for i, t := range entries {
-		y := float64(headerH + i*rowH)
-		var prefix string
-		switch {
-		case t.Now:
-			prefix = nowLabel + " — "
-		case t.Loved:
-			prefix = "♥ " + strconv.Itoa(i+1) + ". "
-		default:
-			prefix = strconv.Itoa(i+1) + ". "
+	// Album art is used both for the row thumbnails and the blurred backdrop.
+	client := opts.Grab
+	if client == nil {
+		client = grab.NewClient()
+	}
+	covers := make([]image.Image, len(entries))
+	byURL := make(map[string]image.Image, len(entries))
+	for i, e := range entries {
+		if e.Image == "" {
+			continue
 		}
-		label := prefix + t.Track + " — " + t.Artist
-		dc.SetFontFace(arial)
-		dc.DrawString(truncate(dc, label, listMaxPx), marginX, y)
+		if img, ok := byURL[e.Image]; ok {
+			covers[i] = img
+			continue
+		}
+		req, err := grab.NewRequest(downloadDir, e.Image)
+		if err != nil {
+			continue
+		}
+		resp := client.Do(req)
+		if resp == nil || resp.Err() != nil {
+			continue
+		}
+		img, err := imaging.Open(resp.Filename)
+		_ = os.Remove(resp.Filename)
+		if err != nil {
+			continue
+		}
+		covers[i] = img
+		byURL[e.Image] = img
+	}
+	coverAt := func(i int) image.Image {
+		return covers[i%len(covers)]
+	}
+
+	// 1. Backdrop: three album-cover strips stacked over the top 250 design
+	// units, then blurred. Rows 1-3 map to the first three covers; when there
+	// are fewer, the same image is reused. Taller lists extend the last strip.
+	dc.SetRGB255(30, 30, 34)
+	dc.DrawRectangle(0, 0, float64(width), float64(height))
+	dc.Fill()
+	strips := []struct {
+		img    image.Image
+		y      float64
+		height float64
+	}{
+		{coverAt(0), 0, stripH},
+		{coverAt(minInt(1, len(covers)-1)), 157, math.Max(stripH, designH-157)},
+		{coverAt(minInt(2, len(covers)-1)), 92, stripH},
+	}
+	// Draw in the same order as the SVG: top strip, bottom strip, then the
+	// middle strip on top of both overlaps.
+	for _, s := range strips {
+		if s.img == nil {
+			continue
+		}
+		sh := int(math.Round(s.height * scale))
+		sw := width
+		if sh < 1 {
+			sh = 1
+		}
+		strip := imaging.Fill(s.img, sw, sh, imaging.Center, imaging.Lanczos)
+		dc.DrawImage(strip, 0, int(math.Round(s.y*scale)))
+	}
+	blurred := imaging.Blur(dc.Image(), 26.25*scale)
+	dc.DrawImage(blurred, 0, 0)
+
+	// 26% black overlay, as in the reference.
+	dc.SetRGBA255(0, 0, 0, 66)
+	dc.DrawRectangle(0, 0, float64(width), float64(height))
+	dc.Fill()
+
+	// 2. Header: avatar at (33,27), 49x49, rx=15.21; username and caption at
+	// x=95, baselines 52 and 68.
+	emoji := emojiFor(opts.Fonts.Emoji)
+	heavyUser := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", 21*sx)
+	captionFace := loadFont("fonts/SF-Pro-Rounded-Regular.otf", 17.5*sx)
+
+	var uniTitle, uniSub, cjkTitle, cjkSub font.Face
+	if opts.Fonts.Unicode != "" {
+		uniTitle = loadFont(opts.Fonts.Unicode, 17*sx)
+		uniSub = loadFont(opts.Fonts.Unicode, 13.5*sx)
+	}
+	if opts.Fonts.CJK != "" {
+		cjkTitle = loadFont(opts.Fonts.CJK, 17*sx)
+		cjkSub = loadFont(opts.Fonts.CJK, 13.5*sx)
+	}
+
+	avatarX := 33 * sx
+	avatarY := 27 * sx
+	avatarSize := 49.01 * sx
+	avatarRadius := 15.21 * sx
+	if opts.Avatar != nil {
+		size := int(math.Round(avatarSize))
+		avatar := imaging.Fill(opts.Avatar, size, size, imaging.Center, imaging.Lanczos)
+		dc.DrawRoundedRectangle(avatarX, avatarY, avatarSize, avatarSize, avatarRadius)
+		dc.Clip()
+		dc.DrawImage(avatar, int(math.Round(avatarX)), int(math.Round(avatarY)))
+		dc.ResetClip()
+	} else {
+		drawAvatarInitial(dc, opts.Username, avatarX, avatarY, avatarSize, avatarRadius, opts.Fonts)
+	}
+
+	headerX := 95 * sx
+	headerMax := 470 * sx
+	dc.SetRGBA255(255, 255, 255, 237)
+	drawRichAnchored(dc, opts.Username, pickFace(opts.Username, heavyUser, uniTitle, cjkTitle), emoji, 21*sx, headerX, 52*sx, 0, headerMax)
+	dc.SetRGBA255(255, 255, 255, 105)
+	drawRichAnchored(dc, opts.Header, pickFace(opts.Header, captionFace, uniSub, cjkSub), emoji, 17.5*sx, headerX, 68*sx, 0, headerMax)
+
+	// 3. Rows. Rank right-aligned at x=67, cover at x=95 (29x29, rx=7), text
+	// starting at x=137.5. Title baseline = rowTop+15.5, artist = rowTop+28.5.
+	boldTitle := loadFont("fonts/SF-Pro-Rounded-Bold.otf", 17*sx)
+	regularArtist := loadFont("fonts/SF-Pro-Rounded-Regular.otf", 13.5*sx)
+	rankFace := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", 24*sx)
+	textX := 137.5 * sx
+	textMax := 400 * sx
+
+	headphones := loadHeadphonesIcon()
+
+	for i, e := range entries {
+		rowTop := headerH + rowH*float64(i)
+		rowY := rowTop * scale
+
+		// Rank numeral (35% white).
+		dc.SetRGBA255(255, 255, 255, 89)
+		dc.SetFontFace(rankFace)
+		dc.DrawStringAnchored(strconv.Itoa(i+1)+".", 67*sx, (rowTop+23.16)*scale, 1, 0)
+
+		// Cover thumbnail.
+		drawCoverArt(dc, covers[i], 95*sx, rowY, 29*sx, 29*sx, 7*sx, false)
+
+		// Title (bold, 93% white).
+		dc.SetRGBA255(255, 255, 255, 237)
+		drawRichAnchored(dc, e.Track, pickFace(e.Track, boldTitle, uniTitle, cjkTitle), emoji, 17*sx, textX, (rowTop+15.5)*scale, 0, textMax)
+
+		// Artist (regular, ~42% white).
+		dc.SetRGBA255(255, 255, 255, 105)
+		drawRichAnchored(dc, e.Artist, pickFace(e.Artist, regularArtist, uniSub, cjkSub), emoji, 13.5*sx, textX, (rowTop+28.5)*scale, 0, textMax)
+
+		// Now-playing marker: small headphones at the right edge.
+		if e.Now && headphones != nil {
+			iconSize := int(math.Round(17 * sx))
+			icon := imaging.Resize(headphones, iconSize, iconSize, imaging.Lanczos)
+			dc.SetRGBA255(255, 255, 255, 140)
+			dc.DrawImage(icon, int(math.Round(547.5*sx)), int(math.Round((rowTop+5.16)*scale)))
+		}
 	}
 
 	filename := downloadDir + "/" + uuid.NewString() + ".jpg"
@@ -868,6 +990,27 @@ func DrawRecentScrobble(
 		return "", err
 	}
 	return filename, nil
+}
+
+func minInt(a, b int) int {
+	if a < b {
+		return a
+	}
+	return b
+}
+
+// loadHeadphonesIcon returns the small now-playing glyph from the embedded
+// assets, or nil when it is unavailable.
+func loadHeadphonesIcon() image.Image {
+	b, err := assets.ReadFile("icons/music/headphones.png")
+	if err != nil {
+		return nil
+	}
+	img, err := imaging.Decode(bytes.NewReader(b))
+	if err != nil {
+		return nil
+	}
+	return img
 }
 
 // TopEntry is one ranked row of a DrawTopList leaderboard.
@@ -906,16 +1049,23 @@ func DrawTopList(
 	dc.SetRGB255(18, 18, 18)
 	dc.Clear()
 
-	poppins := loadFont(fonts.Poppins, 22)
-	arial := loadFont(fonts.Arial, 18)
+	emoji := emojiFor(fonts.Emoji)
+	heavy := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", 22)
+	rowFace := loadFont("fonts/SF-Pro-Rounded-Regular.otf", 18)
+
+	var uniFace, cjkFace font.Face
+	if fonts.Unicode != "" {
+		uniFace = loadFont(fonts.Unicode, 18)
+	}
+	if fonts.CJK != "" {
+		cjkFace = loadFont(fonts.CJK, 18)
+	}
 
 	dc.SetColor(color.White)
-	dc.SetFontFace(poppins)
-	dc.DrawString(username, marginX, 40)
+	drawRichAnchored(dc, username, pickFace(username, heavy, uniFace, cjkFace), emoji, 22, marginX, 40, 0, 0)
 
-	dc.SetFontFace(arial)
 	dc.SetRGB255(170, 170, 170)
-	dc.DrawString(header, marginX, 62)
+	drawRichAnchored(dc, header, pickFace(header, rowFace, uniFace, cjkFace), emoji, 18, marginX, 62, 0, 0)
 	dc.SetColor(color.White)
 
 	for i, e := range entries {
@@ -926,8 +1076,8 @@ func DrawTopList(
 			label += " — " + e.Secondary
 		}
 
-		dc.SetFontFace(arial)
-		dc.DrawString(truncate(dc, label, labelMaxPx), marginX, y)
+		drawRichAnchored(dc, label, pickFace(label, rowFace, uniFace, cjkFace), emoji, 18, marginX, y, 0, labelMaxPx)
+		dc.SetFontFace(rowFace)
 		dc.DrawStringAnchored(formatStreams(e.Streams), countX, y-6, 1, 0)
 	}
 
