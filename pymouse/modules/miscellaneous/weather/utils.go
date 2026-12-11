@@ -14,6 +14,7 @@ import (
 	"pymouse/pymouse/helpers/rapidhttp"
 	"pymouse/pymouse/helpers/utils"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/disintegration/imaging"
@@ -72,6 +73,74 @@ type WeatherResponse struct {
 	LocationInfo   *WeatherLocationInfo
 	CurrentWeather *WeatherInfo
 	DailyForecast  *WeatherDailyForecast
+}
+
+// WeatherCardStyle selects the weather card layout.
+type WeatherCardStyle string
+
+const (
+	WeatherStyleClassic  WeatherCardStyle = "classic"
+	WeatherStyleRedesign WeatherCardStyle = "redesign"
+)
+
+// WeatherOptions carries the user's weather preferences into the renderer.
+// CivilDefense is stored now and will gate the Civil Defense API section once
+// that integration is available.
+type WeatherOptions struct {
+	Style        WeatherCardStyle
+	CivilDefense bool
+	Extended     bool
+}
+
+func NormalizeWeatherStyle(style string) WeatherCardStyle {
+	if WeatherCardStyle(style) == WeatherStyleRedesign {
+		return WeatherStyleRedesign
+	}
+	return WeatherStyleClassic
+}
+
+type cachedWeather struct {
+	response *WeatherResponse
+	options  WeatherOptions
+	expires  time.Time
+}
+
+var (
+	weatherRenderCache sync.Map
+	weatherCacheTTL    = 15 * time.Minute
+)
+
+// CacheWeather stores a rendered response for the "Extender" button callback
+// and returns the opaque token embedded in the button data.
+func CacheWeather(response *WeatherResponse, options WeatherOptions) string {
+	token := uuid.NewString()
+	now := time.Now()
+	weatherRenderCache.Range(func(key, value any) bool {
+		if cached, ok := value.(cachedWeather); ok && now.After(cached.expires) {
+			weatherRenderCache.Delete(key)
+		}
+		return true
+	})
+	weatherRenderCache.Store(token, cachedWeather{
+		response: response,
+		options:  options,
+		expires:  now.Add(weatherCacheTTL),
+	})
+	return token
+}
+
+// GetCachedWeather returns a cached response for a callback token.
+func GetCachedWeather(token string) (*WeatherResponse, WeatherOptions, bool) {
+	value, ok := weatherRenderCache.Load(token)
+	if !ok {
+		return nil, WeatherOptions{}, false
+	}
+	cached, ok := value.(cachedWeather)
+	if !ok || time.Now().After(cached.expires) {
+		weatherRenderCache.Delete(token)
+		return nil, WeatherOptions{}, false
+	}
+	return cached.response, cached.options, true
 }
 
 const (
@@ -368,6 +437,18 @@ func GetWeatherResponse(location string, l func(string) string) (*WeatherRespons
 func MakeWeatherInterface(
 	weather *WeatherResponse,
 	l func(string) string,
+	options WeatherOptions,
+) (string, error) {
+	if NormalizeWeatherStyle(string(options.Style)) == WeatherStyleRedesign {
+		return makeWeatherRedesign(weather, l, options)
+	}
+	return makeWeatherClassic(weather, l, options)
+}
+
+func makeWeatherClassic(
+	weather *WeatherResponse,
+	l func(string) string,
+	options WeatherOptions,
 ) (string, error) {
 
 	hashCode := uuid.New().String()
@@ -456,10 +537,30 @@ func MakeWeatherInterface(
 	)
 
 	yForecast := yCurrent + 700
-	xStart := 180.0
 	xSpacing := 450.0
+	iconWidth := 150.0
 
-	for _, daily := range weather.DailyForecast.Forecast {
+	forecast := []WeatherDailyForecastInfo{}
+	if weather.DailyForecast != nil {
+		forecast = weather.DailyForecast.Forecast
+	}
+	if len(forecast) > 7 {
+		forecast = forecast[:7]
+	}
+	if !options.Extended && len(forecast) > 5 {
+		forecast = forecast[:5]
+	}
+
+	xStart := 180.0
+	if len(forecast) > 0 {
+		rowWidth := float64(len(forecast)-1)*xSpacing + iconWidth
+		xStart = (width - rowWidth) / 2
+		if xStart < 80 {
+			xStart = 80
+		}
+	}
+
+	for _, daily := range forecast {
 		var period *ForecastPeriod
 
 		if isNight && daily.Night != nil {
@@ -540,4 +641,184 @@ func MakeWeatherInterface(
 	}
 
 	return filepath.Abs(filename)
+}
+
+// makeWeatherRedesign renders the modern weather card. It is intentionally
+// self-contained so the classic layout can keep working unchanged while the
+// redesign evolves.
+func makeWeatherRedesign(
+	weather *WeatherResponse,
+	l func(string) string,
+	options WeatherOptions,
+) (string, error) {
+	const (
+		width  = 1920.0
+		height = 1100.0
+		margin = 100.0
+	)
+
+	im := gg.NewContext(int(width), int(height))
+	isNight := getKeyDayOrNight(weather.LocationInfo.Timezone) == "night"
+
+	grad := gg.NewLinearGradient(0, 0, width, height)
+	if isNight {
+		grad.AddColorStop(0, color.RGBA{38, 18, 82, 255})
+		grad.AddColorStop(1, color.RGBA{14, 24, 70, 255})
+	} else {
+		grad.AddColorStop(0, color.RGBA{36, 128, 232, 255})
+		grad.AddColorStop(1, color.RGBA{8, 46, 126, 255})
+	}
+	im.SetFillStyle(grad)
+	im.DrawRectangle(0, 0, width, height)
+	im.Fill()
+
+	// Soft decorative glows.
+	im.SetRGBA(1, 1, 1, 0.05)
+	im.DrawCircle(width*0.84, height*0.18, 430)
+	im.Fill()
+	im.SetRGBA(1, 1, 1, 0.035)
+	im.DrawCircle(width*0.08, height*0.92, 520)
+	im.Fill()
+
+	const (
+		heavyFont   = "pymouse/assets/fonts/SF-Pro-Rounded-Heavy.otf"
+		boldFont    = "pymouse/assets/fonts/SF-Pro-Rounded-Bold.otf"
+		regularFont = "pymouse/assets/fonts/SF-Pro-Rounded-Regular.otf"
+	)
+
+	// Location and current condition.
+	if err := loadFontFace(im, heavyFont, 64); err != nil {
+		return "", err
+	}
+	im.SetRGBA(1, 1, 1, 1)
+	im.DrawString(weather.LocationInfo.LocationName, margin, 126)
+
+	if err := loadFontFace(im, boldFont, 36); err != nil {
+		return "", err
+	}
+	im.SetRGBA(1, 1, 1, 0.72)
+	im.DrawString(weather.CurrentWeather.WxObservations.WXPhraseLong, margin, 184)
+
+	current := weather.CurrentWeather.WxObservations
+	icon := imaging.Resize(GetIconImage(current.IconCode), 240, 240, imaging.Lanczos)
+	im.DrawImage(icon, int(width-margin-240), 92)
+
+	if err := loadFontFace(im, heavyFont, 190); err != nil {
+		return "", err
+	}
+	im.SetRGBA(1, 1, 1, 1)
+	im.DrawString(fmt.Sprintf(l("weather.temperature"), current.Temperature), margin, 470)
+
+	// Metric panels.
+	metrics := []string{
+		fmt.Sprintf(l("weather.temperature-feelsLike"), current.TemperatureFeelsLike),
+		fmt.Sprintf(l("weather.humidity"), current.Humidity),
+		fmt.Sprintf(l("weather.wind"), current.WindSpeed),
+	}
+	const (
+		chipY = 552.0
+		chipH = 118.0
+		gap   = 28.0
+	)
+	chipW := (width - 2*margin - gap*2) / 3
+	for i, text := range metrics {
+		x := margin + float64(i)*(chipW+gap)
+		drawWeatherGlassPanel(im, x, chipY, chipW, chipH, 28, 0.12)
+		if err := loadFontFace(im, boldFont, 30); err != nil {
+			return "", err
+		}
+		im.SetRGBA(1, 1, 1, 0.88)
+		im.DrawStringAnchored(text, x+32, chipY+chipH/2, 0, 0.5)
+	}
+
+	// Forecast panel. The Civil Defense alert panel will sit between the
+	// metrics and this section once that API is wired (options.CivilDefense).
+	const (
+		panelY = 720.0
+		panelH = 320.0
+	)
+	drawWeatherGlassPanel(im, margin, panelY, width-2*margin, panelH, 38, 0.10)
+
+	if err := loadFontFace(im, heavyFont, 30); err != nil {
+		return "", err
+	}
+	im.SetRGBA(1, 1, 1, 0.9)
+	im.DrawString(l("weather.forecast"), margin+40, panelY+52)
+
+	forecast := []WeatherDailyForecastInfo{}
+	if weather.DailyForecast != nil {
+		forecast = weather.DailyForecast.Forecast
+	}
+	if len(forecast) > 7 {
+		forecast = forecast[:7]
+	}
+	if !options.Extended && len(forecast) > 5 {
+		forecast = forecast[:5]
+	}
+
+	if len(forecast) > 0 {
+		const (
+			innerGap = 16.0
+			cardY    = panelY + 78
+			cardH    = 210.0
+		)
+		available := width - 2*margin - 80
+		cardW := (available - float64(len(forecast)-1)*innerGap) / float64(len(forecast))
+		x := margin + 40
+
+		for _, daily := range forecast {
+			drawWeatherGlassPanel(im, x, cardY, cardW, cardH, 22, 0.08)
+
+			period := daily.GetForecastPeriod(getKeyDayOrNight(weather.LocationInfo.Timezone))
+			if period == nil {
+				x += cardW + innerGap
+				continue
+			}
+
+			icon := imaging.Resize(GetIconImage(period.IconCode), 78, 78, imaging.Lanczos)
+			im.DrawImageAnchored(icon, int(x+cardW/2), int(cardY+48), 0.5, 0.5)
+
+			if err := loadFontFace(im, heavyFont, 28); err != nil {
+				return "", err
+			}
+			im.SetRGBA(1, 1, 1, 1)
+			im.DrawStringAnchored(utils.FirstRunes(daily.Date, 3), x+cardW/2, cardY+124, 0.5, 0)
+
+			if err := loadFontFace(im, regularFont, 26); err != nil {
+				return "", err
+			}
+			im.SetRGBA(1, 1, 1, 0.82)
+			if max := daily.TemperatureMax; max != nil {
+				im.DrawStringAnchored(fmt.Sprintf("Max: %d°", *max), x+cardW/2, cardY+158, 0.5, 0)
+			}
+			if min := daily.TemperatureMin; min != nil {
+				im.SetRGBA(1, 1, 1, 0.62)
+				im.DrawStringAnchored(fmt.Sprintf("Min: %d°", *min), x+cardW/2, cardY+186, 0.5, 0)
+			}
+
+			x += cardW + innerGap
+		}
+	}
+
+	dir := fmt.Sprintf("%s/%s", config.DownloadPath, "weather")
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+
+	filename := filepath.Join(dir, fmt.Sprintf("weather_%s.png", uuid.NewString()))
+	if err := im.SavePNG(filename); err != nil {
+		return "", err
+	}
+	return filepath.Abs(filename)
+}
+
+func drawWeatherGlassPanel(im *gg.Context, x, y, w, h, radius, alpha float64) {
+	im.SetRGBA(1, 1, 1, alpha)
+	im.DrawRoundedRectangle(x, y, w, h, radius)
+	im.Fill()
+
+	im.SetRGBA(1, 1, 1, 0.08)
+	im.SetLineWidth(2)
+	im.DrawRoundedRectangle(x, y, w, h, radius)
+	im.Stroke()
 }

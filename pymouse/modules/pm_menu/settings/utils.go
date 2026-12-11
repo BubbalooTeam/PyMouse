@@ -77,6 +77,7 @@ func userMenu(l func(string) string, inGroup bool, ownerID int64) *telego.Inline
 		rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsUserBack|LangMenu"}})
 	}
 	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("settings.streaming"), CallbackData: bindOwner("settings|streaming", ownerID)}})
+	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("settings.weather"), CallbackData: bindOwner("settings|weather", ownerID)}})
 	if inGroup {
 		back = "settings|root-group"
 	}
@@ -90,6 +91,38 @@ func streamingMenu(l func(string) string) *telego.InlineKeyboardMarkup {
 		{{Text: l("settings.integrations"), CallbackData: "settings|redirects"}},
 		{{Text: l("buttons.back"), CallbackData: "settings|user"}},
 	}}
+}
+
+func weatherMenu(l func(string) string, settings models.WeatherSettings, ownerID int64) *telego.InlineKeyboardMarkup {
+	civilDefense := "❌️"
+	if settings.CivilDefense {
+		civilDefense = "✅️"
+	}
+	saveLocation := "❌️"
+	if settings.SaveLastLocation {
+		saveLocation = "✅️"
+	}
+	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
+		{{Text: civilDefense + " " + l("settings.weather-civil-defense"), CallbackData: bindOwner("settings|weather|civil-defense", ownerID)}},
+		{{Text: saveLocation + " " + l("settings.weather-save-location"), CallbackData: bindOwner("settings|weather|save-location", ownerID)}},
+		{{Text: l("settings.weather-card-style") + ": " + weatherStyleName(l, settings.Style), CallbackData: bindOwner("settings|weather|style", ownerID)}},
+		{{Text: l("buttons.back"), CallbackData: bindOwner("settings|user", ownerID)}},
+	}}
+}
+
+func weatherStyleMenu(l func(string) string, settings models.WeatherSettings, ownerID int64) *telego.InlineKeyboardMarkup {
+	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
+		{{Text: l("settings.weather-styles.classic") + selected(settings.Style, "classic"), CallbackData: bindOwner("settings|weather|style|classic", ownerID)}},
+		{{Text: l("settings.weather-styles.redesign") + selected(settings.Style, "redesign"), CallbackData: bindOwner("settings|weather|style|redesign", ownerID)}},
+		{{Text: l("buttons.back"), CallbackData: bindOwner("settings|weather", ownerID)}},
+	}}
+}
+
+func weatherStyleName(l func(string) string, style string) string {
+	if style == "redesign" {
+		return l("settings.weather-styles.redesign")
+	}
+	return l("settings.weather-styles.classic")
 }
 
 func redirects(l func(string) string, settings models.MiscSettings) *telego.InlineKeyboardMarkup {
@@ -140,11 +173,11 @@ func styles(l func(string) string, settings models.NowListeningSettings, showGro
 func formatStyleName(style string) string {
 	switch style {
 	case "new-2":
-		return "New-2"
+		return "Redesign, 1:1"
 	case "old":
 		return "Old"
 	default:
-		return "New"
+		return "Redesign, 2:1"
 	}
 }
 

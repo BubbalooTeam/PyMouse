@@ -7,7 +7,10 @@ import (
 	"go.mongodb.org/mongo-driver/bson"
 )
 
-const DefaultCardStyle = "new"
+const (
+	DefaultCardStyle        = "new"
+	DefaultWeatherCardStyle = "classic"
+)
 
 func GetNowListeningSettings(userID int64) models.NowListeningSettings {
 	ui := FindUser(userID, "")
@@ -46,6 +49,61 @@ func GetMiscSettings(userID int64) models.MiscSettings {
 	}
 	settings := ui.Settings.Misc
 	return settings
+}
+
+// GetWeatherSettings returns the user's weather preferences, normalizing an
+// empty/unknown card style to the classic layout.
+func GetWeatherSettings(userID int64) models.WeatherSettings {
+	settings := models.WeatherSettings{Style: DefaultWeatherCardStyle}
+	ui := FindUser(userID, "")
+	if ui == nil {
+		return settings
+	}
+	settings = ui.Settings.Weather
+	if settings.Style != "redesign" {
+		settings.Style = DefaultWeatherCardStyle
+	}
+	return settings
+}
+
+func SetWeatherSettings(userID int64, settings models.WeatherSettings) {
+	if settings.Style != "redesign" {
+		settings.Style = DefaultWeatherCardStyle
+	}
+	users := database.NewMongoCollection("users")
+	users.UpdateOne(bson.M{"user_id": userID}, bson.M{
+		"settings.weather": settings,
+	})
+}
+
+func ToggleWeatherCivilDefense(userID int64) models.WeatherSettings {
+	settings := GetWeatherSettings(userID)
+	settings.CivilDefense = !settings.CivilDefense
+	SetWeatherSettings(userID, settings)
+	return settings
+}
+
+func ToggleWeatherSaveLastLocation(userID int64) models.WeatherSettings {
+	settings := GetWeatherSettings(userID)
+	settings.SaveLastLocation = !settings.SaveLastLocation
+	SetWeatherSettings(userID, settings)
+	return settings
+}
+
+func SetWeatherCardStyle(userID int64, style string) models.WeatherSettings {
+	settings := GetWeatherSettings(userID)
+	settings.Style = style
+	SetWeatherSettings(userID, settings)
+	return settings
+}
+
+// SetWeatherLastLocation persists the last searched location when the user
+// opted in to "save last location".
+func SetWeatherLastLocation(userID int64, location string) {
+	users := database.NewMongoCollection("users")
+	users.UpdateOne(bson.M{"user_id": userID}, bson.M{
+		"settings.weather.last_location": location,
+	})
 }
 
 func IsAutoMediaEnabled(chatID int64, media string, defaultEnabled, isPrivate bool) bool {

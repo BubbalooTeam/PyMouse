@@ -133,5 +133,17 @@ Substituídos os comandos separados `/lbset`, `/lbunset`, `/sfset` e `/sfunset` 
 - **Fontes**: o card voltou a usar a família **SF Pro Rounded** (Thin, Ultralight, Light, Regular, Medium, Semibold, Bold, Heavy e Black), embutida em `pymouse/assets/fonts/`. A decisão anterior de trocar por Poppins foi revertida a pedido do projeto.
 - **Aviso de licenciamento**: os arquivos SF Pro são propriedade da Apple e a licença embutida restringe a redistribuição/embutimento. Se o repositório for publicado, avalie remover esses `.otf` do commit ou substituí-los por uma alternativa aberta.
 - **Emojis**: títulos/artistas agora aceitam emoji colorido. O renderer lê os bitmaps PNG das tabelas `CBDT`/`CBLC` diretamente (o `golang.org/x/image` rejeita glifos coloridos). O `AppleColorEmoji-Linux.ttf` (~116 MB) fica fora do Git por causa do limite de 100 MB e é carregado do disco em `pymouse/assets/fonts/emoji/`; veja o README dessa pasta.
-- **Últimas faixas**: a tela foi redesenhada para o layout de referência 600x250 — três capas empilhadas e desfocadas ao fundo, overlay preto de 26%, avatar arredondado, ranks numéricos e capas 29x29 por linha, com ícone de fones na faixa tocando agora.
+- **Últimas faixas**: a tela foi redesenhada para o layout de referência 600x250 — três capas empilhadas e desfocadas ao fundo, overlay preto de 26%, avatar arredondado, ranks numéricos e capas 29x29 por linha, com ícone de play na faixa tocando agora. Títulos usam **SF Pro Rounded Heavy** e o texto secundário (artista/legenda) usa **Bold**.
 - **Playcount**: a linha "pela Xª vez" continua quebrada em uma segunda linha menor no card de now playing.
+
+---
+
+## 10. Preparação do /weather
+
+- **Configurações do usuário**: adicionada a página **Clima** com:
+  - **Exibir Informações Defesa Civil** (opção pronta; a API ainda não é chamada).
+  - **Salvar Última Localização**: guarda a última cidade pesquisada e a reutiliza quando `/weather` é enviado sem argumento.
+  - **Estilo do Cartão**: alterna entre **Clássico** e **Redesign**.
+- **Renomeação dos estilos de streaming**: `New` e `New-2` agora aparecem como **Redesign, 2:1** e **Redesign, 1:1**; os valores internos (`new`/`new-2`) foram preservados para não invalidar dados existentes.
+- **Cartão redimensionado**: o novo layout `redesign` usa 1920x1100, painéis translúcidos, temperatura em destaque e previsão em cards. O layout clássico continua disponível.
+- **Botão "Extender"**: toda foto de clima recebe um botão localizado (pt-BR `Extender`, en-US `Extend`). O callback usa um cache em memória de 15 minutos e reenvia o cartão com a previsão completa (7 dias em vez de 5).

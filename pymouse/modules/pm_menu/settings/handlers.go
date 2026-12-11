@@ -77,9 +77,22 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 	}
 	settings := repositories.GetNowListeningSettings(cb.From.ID)
 	miscSettings := repositories.GetMiscSettings(cb.From.ID)
+	weatherSettings := repositories.GetWeatherSettings(cb.From.ID)
 	chatSettings := repositories.GetChatSettings(chat.ID)
 	if len(parts) >= 3 && parts[1] == "style" {
 		settings = repositories.SetNowListeningStyle(cb.From.ID, parts[2])
+	}
+	if len(parts) >= 3 && parts[1] == "weather" {
+		switch parts[2] {
+		case "civil-defense":
+			weatherSettings = repositories.ToggleWeatherCivilDefense(cb.From.ID)
+		case "save-location":
+			weatherSettings = repositories.ToggleWeatherSaveLastLocation(cb.From.ID)
+		case "style":
+			if len(parts) >= 4 {
+				weatherSettings = repositories.SetWeatherCardStyle(cb.From.ID, parts[3])
+			}
+		}
 	}
 	if len(parts) >= 3 && parts[1] == "redirects" && parts[2] == "lfm-lb" {
 		miscSettings = repositories.ToggleRedirectLastFMToListenBrainz(cb.From.ID)
@@ -110,6 +123,12 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 		text, markup = "<b>"+l("settings.user-settings")+"</b>\n\n"+l("settings.user-description"), userMenu(l, chat.Type != telego.ChatTypePrivate, cb.From.ID)
 	} else if len(parts) >= 2 && parts[1] == "streaming" {
 		text, markup = l("settings.streaming"), streamingMenu(l)
+	} else if len(parts) >= 2 && parts[1] == "weather" {
+		if len(parts) >= 3 && parts[2] == "style" {
+			text, markup = "<b>"+l("settings.weather-card-style")+"</b>\n\n"+l("settings.weather-style-description"), weatherStyleMenu(l, weatherSettings, cb.From.ID)
+		} else {
+			text, markup = "<b>"+l("settings.weather")+"</b>\n\n"+l("settings.weather-description"), weatherMenu(l, weatherSettings, cb.From.ID)
+		}
 	} else if len(parts) >= 2 && parts[1] == "group" {
 		text, markup = "<b>"+l("settings.group-settings")+"</b>\n\n"+l("settings.group-description"), groupMenu(l)
 	} else if len(parts) >= 2 && parts[1] == "auto-media" {

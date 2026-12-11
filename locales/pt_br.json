@@ -335,14 +335,24 @@
         "integrations": "Integrações de Streaming",
         "style": "Estilo do cartão",
         "styles": {
-            "new": "Novo",
-            "new-2": "Novo-2",
+            "new": "Redesign, 2:1",
+            "new-2": "Redesign, 1:1",
             "old": "Antigo"
         },
         "redirect-lt-lb": "Usar ListenBrainz nas chamadas do Last.fm",
         "redirect-lt-sf": "Usar stats.fm nas chamadas do Last.fm",
         "style-description": "Escolha a aparência dos cartões Tocando agora exibidos quando você usa comandos de música.",
-        "integrations-description": "Escolha se os comandos Last.fm da sua conta usam ListenBrainz ou stats.fm."
+        "integrations-description": "Escolha se os comandos Last.fm da sua conta usam ListenBrainz ou stats.fm.",
+        "weather": "Clima",
+        "weather-description": "Preferências dos cartões de clima exibidos pelo comando /weather.",
+        "weather-civil-defense": "Exibir Informações Defesa Civil",
+        "weather-save-location": "Salvar Última Localização",
+        "weather-card-style": "Estilo do Cartão",
+        "weather-styles": {
+            "classic": "Clássico",
+            "redesign": "Redesign"
+        },
+        "weather-style-description": "Escolha entre o cartão clássico e o novo cartão redesenhado."
     },
     "translator": {
         "translating": "<b>Traduzindo seu texto. Por favor, aguarde...</b>",
@@ -367,6 +377,9 @@
         "temperature-feelsLike": "Sensação Térmica: %d °C",
         "units": "m",
         "wind": "Vento: %d km/h",
+        "forecast": "Previsão",
+        "extend": "Extender",
+        "extend-expired": "Os dados deste cartão expiraram. Envie /weather novamente.",
         "checkers": {
             "location-not-found": "<b>Localização não encontrada.</b>",
             "location-not-provided": "<b>A localização não foi fornecida para mim.</b>\n\n<b>Uso:</b> <code>/weather São Paulo</code>"

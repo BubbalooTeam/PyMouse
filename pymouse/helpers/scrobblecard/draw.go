@@ -52,7 +52,7 @@ type RecentEntry struct {
 	Track  string
 	Artist string
 	Image  string // album art URL; may be empty
-	Now    bool   // currently playing -> shows the headphones glyph
+	Now    bool   // currently playing -> shows the play glyph
 	Loved  bool   // reserved for future use
 }
 
@@ -801,7 +801,7 @@ func drawAvatarInitial(
 // DrawRecentScrobble renders the "últimas faixas" list: the user's recent
 // albums as a heavily blurred, stacked backdrop, with a rounded avatar and one
 // row per track (rank, cover, title, artist). A now-playing row keeps its
-// numeric rank and gets a small headphones icon, matching the current design.
+// numeric rank and gets a small play glyph, matching the current design.
 func DrawRecentScrobble(downloadDir string, opts RecentOptions) (string, error) {
 	if err := os.MkdirAll(downloadDir, 0755); err != nil {
 		return "", err
@@ -907,7 +907,9 @@ func DrawRecentScrobble(downloadDir string, opts RecentOptions) (string, error) 
 	// x=95, baselines 52 and 68.
 	emoji := emojiFor(opts.Fonts.Emoji)
 	heavyUser := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", 21*sx)
-	captionFace := loadFont("fonts/SF-Pro-Rounded-Regular.otf", 17.5*sx)
+	// Heavy is the primary face (titles, username, rank); Bold carries the
+	// secondary copy (caption, artist).
+	captionFace := loadFont("fonts/SF-Pro-Rounded-Bold.otf", 17.5*sx)
 
 	var uniTitle, uniSub, cjkTitle, cjkSub font.Face
 	if opts.Fonts.Unicode != "" {
@@ -943,13 +945,11 @@ func DrawRecentScrobble(downloadDir string, opts RecentOptions) (string, error) 
 
 	// 3. Rows. Rank right-aligned at x=67, cover at x=95 (29x29, rx=7), text
 	// starting at x=137.5. Title baseline = rowTop+15.5, artist = rowTop+28.5.
-	boldTitle := loadFont("fonts/SF-Pro-Rounded-Bold.otf", 17*sx)
-	regularArtist := loadFont("fonts/SF-Pro-Rounded-Regular.otf", 13.5*sx)
+	heavyTitle := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", 17*sx)
+	boldArtist := loadFont("fonts/SF-Pro-Rounded-Bold.otf", 13.5*sx)
 	rankFace := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", 24*sx)
 	textX := 137.5 * sx
 	textMax := 400 * sx
-
-	headphones := loadHeadphonesIcon()
 
 	for i, e := range entries {
 		rowTop := headerH + rowH*float64(i)
@@ -963,20 +963,17 @@ func DrawRecentScrobble(downloadDir string, opts RecentOptions) (string, error) 
 		// Cover thumbnail.
 		drawCoverArt(dc, covers[i], 95*sx, rowY, 29*sx, 29*sx, 7*sx, false)
 
-		// Title (bold, 93% white).
+		// Title (Heavy, 93% white).
 		dc.SetRGBA255(255, 255, 255, 237)
-		drawRichAnchored(dc, e.Track, pickFace(e.Track, boldTitle, uniTitle, cjkTitle), emoji, 17*sx, textX, (rowTop+15.5)*scale, 0, textMax)
+		drawRichAnchored(dc, e.Track, pickFace(e.Track, heavyTitle, uniTitle, cjkTitle), emoji, 17*sx, textX, (rowTop+15.5)*scale, 0, textMax)
 
-		// Artist (regular, ~42% white).
+		// Artist (Bold, ~42% white).
 		dc.SetRGBA255(255, 255, 255, 105)
-		drawRichAnchored(dc, e.Artist, pickFace(e.Artist, regularArtist, uniSub, cjkSub), emoji, 13.5*sx, textX, (rowTop+28.5)*scale, 0, textMax)
+		drawRichAnchored(dc, e.Artist, pickFace(e.Artist, boldArtist, uniSub, cjkSub), emoji, 13.5*sx, textX, (rowTop+28.5)*scale, 0, textMax)
 
-		// Now-playing marker: small headphones at the right edge.
-		if e.Now && headphones != nil {
-			iconSize := int(math.Round(17 * sx))
-			icon := imaging.Resize(headphones, iconSize, iconSize, imaging.Lanczos)
-			dc.SetRGBA255(255, 255, 255, 140)
-			dc.DrawImage(icon, int(math.Round(547.5*sx)), int(math.Round((rowTop+5.16)*scale)))
+		// Now-playing marker: small play glyph at the right edge.
+		if e.Now {
+			drawPlayIcon(dc, 547.5*sx, (rowTop+5.16)*scale, 17*sx)
 		}
 	}
 
@@ -999,18 +996,16 @@ func minInt(a, b int) int {
 	return b
 }
 
-// loadHeadphonesIcon returns the small now-playing glyph from the embedded
-// assets, or nil when it is unavailable.
-func loadHeadphonesIcon() image.Image {
-	b, err := assets.ReadFile("icons/music/headphones.png")
-	if err != nil {
-		return nil
-	}
-	img, err := imaging.Decode(bytes.NewReader(b))
-	if err != nil {
-		return nil
-	}
-	return img
+// drawPlayIcon paints the small "now playing" triangle used at the right edge
+// of a recent-track row. A vector glyph keeps it crisp and independent from the
+// optional color-emoji font.
+func drawPlayIcon(dc *gg.Context, x, y, size float64) {
+	dc.SetRGBA255(255, 255, 255, 150)
+	dc.MoveTo(x+size*0.18, y+size*0.08)
+	dc.LineTo(x+size*0.88, y+size*0.5)
+	dc.LineTo(x+size*0.18, y+size*0.92)
+	dc.ClosePath()
+	dc.Fill()
 }
 
 // TopEntry is one ranked row of a DrawTopList leaderboard.
