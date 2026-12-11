@@ -19,3 +19,10 @@
 - [MongoDB Database](https://mongodb.com)
 - [Telegram Bot Token](https://t.me/botfather)
 - Group for making entries on Telegram
+
+## 🎨 Card fonts and emoji
+
+Scrobble cards use the bundled SF Pro Rounded family. Color emoji in song names
+are optional: copy `AppleColorEmoji-Linux.ttf` to
+`pymouse/assets/fonts/emoji/AppleColorEmoji-Linux.ttf` (the file is too large to
+commit), and the card renderer will use it automatically.
