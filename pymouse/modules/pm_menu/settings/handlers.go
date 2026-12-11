@@ -107,13 +107,13 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 	if len(parts) >= 2 && (parts[1] == "root" || parts[1] == "root-group") {
 		// Root settings page.
 	} else if len(parts) >= 2 && (parts[1] == "user" || parts[1] == "user-group") {
-		text, markup = l("settings.user-settings"), userMenu(l, chat.Type != telego.ChatTypePrivate, cb.From.ID)
+		text, markup = "<b>"+l("settings.user-settings")+"</b>\n\n"+l("settings.user-description"), userMenu(l, chat.Type != telego.ChatTypePrivate, cb.From.ID)
 	} else if len(parts) >= 2 && parts[1] == "streaming" {
 		text, markup = l("settings.streaming"), streamingMenu(l)
 	} else if len(parts) >= 2 && parts[1] == "group" {
-		text, markup = l("settings.group-settings"), groupMenu(l)
+		text, markup = "<b>"+l("settings.group-settings")+"</b>\n\n"+l("settings.group-description"), groupMenu(l)
 	} else if len(parts) >= 2 && parts[1] == "auto-media" {
-		text, markup = "<b>"+l("settings.auto-media")+"</b>", autoMediaMenu(l, chatSettings)
+		text, markup = "<b>"+l("settings.auto-media")+"</b>\n\n"+l("settings.auto-media-description"), autoMediaMenu(l, chatSettings)
 	}
 	if len(parts) >= 2 && parts[1] == "now-listening" {
 		text, markup = l("settings.now-listening"), nowListening(l, settings, showGroup)

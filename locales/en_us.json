@@ -319,10 +319,14 @@
         "admin-text": "\n\n<i>ℹ️ As an administrator, you also have access to additional options to configure and manage how the bot works in this chat. These settings may affect all members, so please use them carefully.</i>",
         "user-config": "User settings",
         "group-config": "Group settings",
-        "user-settings": "User settings",
+        "user-settings": "Your personal settings",
+        "user-description": "These preferences belong to your account and apply when you use the bot, including in groups.",
+        "user-settings-owner-only": "Only the person who opened these personal settings can change them.",
         "group-settings": "Group settings",
+        "group-description": "These options affect everyone in this chat. Only group administrators can change them.",
         "media": "Media",
-        "auto-media": "Auto-media",
+        "auto-media": "Automatic media",
+        "auto-media-description": "Control whether links to supported social networks are downloaded automatically in this group. Turn individual networks on or off below.",
         "media-tiktok": "TikTok",
         "streaming": "Streaming",
         "integrations": "Streaming integrations",
@@ -334,9 +338,8 @@
         },
         "redirect-lt-lb": "Use ListenBrainz for Last.fm commands",
         "redirect-lt-sf": "Use stats.fm for Last.fm commands",
-        "style-description": "Choose the appearance of playback cards shown by the bot.",
-        "integrations-description": "Choose which streaming service handles Last.fm commands.",
-        "group-description": "Change the language used by the bot in this group."
+        "style-description": "Choose how your now-playing cards look when you use music commands.",
+        "integrations-description": "Choose whether Last.fm commands use ListenBrainz or stats.fm for your account."
     },
     "translator": {
         "translating": "<b>Translating your text. Please wait...</b>",

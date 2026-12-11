@@ -322,13 +322,17 @@
         "admin-text": "\n\n<i>ℹ️ Como administrador, você também tem acesso a opções adicionais que permitem configurar e gerenciar o funcionamento do bot neste chat. Essas configurações podem afetar todos os membros, portanto, utilize-as com cuidado.</i>",
         "user-config": "Config. de usuário",
         "group-config": "Config. do grupo",
-        "user-settings": "Configurações do usuário",
+        "user-settings": "Suas configurações pessoais",
+        "user-description": "Estas preferências pertencem à sua conta e valem quando você usa o bot, inclusive em grupos.",
+        "user-settings-owner-only": "Somente quem abriu estas configurações pessoais pode alterá-las.",
         "group-settings": "Configurações do grupo",
+        "group-description": "Estas opções afetam todos neste grupo. Somente administradores podem alterá-las.",
         "media": "Mídia",
-        "auto-media": "Auto-mídia",
+        "auto-media": "Auto-mídias",
+        "auto-media-description": "Controle o download automático de links de redes sociais neste grupo. Ative ou desative cada rede abaixo.",
         "media-tiktok": "TikTok",
         "streaming": "Streaming",
-        "integrations": "Integrações de streaming",
+        "integrations": "Integrações de Streaming",
         "style": "Estilo do cartão",
         "styles": {
             "new": "Novo",
@@ -337,9 +341,8 @@
         },
         "redirect-lt-lb": "Usar ListenBrainz nas chamadas do Last.fm",
         "redirect-lt-sf": "Usar stats.fm nas chamadas do Last.fm",
-        "style-description": "Escolha o visual dos cartões de reprodução exibidos pelo bot.",
-        "integrations-description": "Escolha qual serviço de streaming será usado quando alguém utilizar os comandos do Last.fm.",
-        "group-description": "Altere o idioma usado pelo bot neste grupo."
+        "style-description": "Escolha a aparência dos cartões Tocando agora exibidos quando você usa comandos de música.",
+        "integrations-description": "Escolha se os comandos Last.fm da sua conta usam ListenBrainz ou stats.fm."
     },
     "translator": {
         "translating": "<b>Traduzindo seu texto. Por favor, aguarde...</b>",
