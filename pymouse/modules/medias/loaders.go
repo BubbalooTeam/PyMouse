@@ -13,7 +13,7 @@ import (
 
 func LoadModule(bS *client.BotStruct) {
 	middlewares.Help.RegisterHelp("Medias", middlewares.Help.WithSubmodules("YouTube", "TikTok"))
-	middlewares.Media.Register("tiktok", "settings.media-tiktok", true)
+	middlewares.Media.Register("tiktok", "TikTok", true)
 	bS.Handler.Handle(youtube.YouTubeDLHandler, telegram.Command("ytdl", bS.Client.Username()))
 	bS.Handler.Handle(tiktok.TikTokDLHandler, telegohandler.Or(
 		telegram.Command("tiktok", bS.Client.Username()),

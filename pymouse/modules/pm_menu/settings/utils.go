@@ -15,10 +15,10 @@ func menu(l func(string) string, showGroup bool, ownerID int64) *telego.InlineKe
 	}
 	userCallback = bindOwner(userCallback, ownerID)
 	rows := [][]telego.InlineKeyboardButton{
-		{{Text: l("settings.user-config"), CallbackData: userCallback}},
+		{{Text: l("buttons.settings-user"), CallbackData: userCallback}},
 	}
 	if showGroup {
-		rows = append(rows, []telego.InlineKeyboardButton{{Text: l("settings.group-config"), CallbackData: "settings|group"}})
+		rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.settings-group"), CallbackData: "settings|group"}})
 	}
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
 }
@@ -26,7 +26,7 @@ func menu(l func(string) string, showGroup bool, ownerID int64) *telego.InlineKe
 func groupMenu(l func(string) string) *telego.InlineKeyboardMarkup {
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
 		{{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsGroupBack|LangMenu"}},
-		{{Text: l("settings.auto-media"), CallbackData: "settings|auto-media"}},
+		{{Text: l("buttons.auto-media"), CallbackData: "settings|auto-media"}},
 		{{Text: l("buttons.back"), CallbackData: "settings|root-group"}},
 	}}
 }
@@ -39,7 +39,7 @@ func autoMediaMenu(l func(string) string, settings models.ChatSettings) *telego.
 	}
 	rows := [][]telego.InlineKeyboardButton{
 		{
-			{Text: l("settings.auto-media"), CallbackData: "settings|auto-media|noop"},
+			{Text: l("buttons.auto-media"), CallbackData: "settings|auto-media|noop"},
 			{Text: autoMediaCheck, CallbackData: "settings|auto-media|toggle"},
 		},
 	}
@@ -58,7 +58,7 @@ func autoMediaMenu(l func(string) string, settings models.ChatSettings) *telego.
 			}
 		}
 		rows = append(rows, []telego.InlineKeyboardButton{
-			{Text: l(media.LabelI18n), CallbackData: "settings|auto-media|noop"},
+			{Text: media.Name, CallbackData: "settings|auto-media|noop"},
 			{Text: status, CallbackData: callback},
 		})
 	}

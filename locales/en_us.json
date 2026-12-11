@@ -37,6 +37,9 @@
         "privacy": "🔒️ Privacy",
         "privacy-policy": "🔒️ Privacy Policy",
         "source-code": "📦️ Source Code (GitHub)"
+        ,"settings-user": "User settings"
+        ,"settings-group": "Group settings"
+        ,"auto-media": "Auto-media"
      },
     "chat-type": {
         "checkers": {
@@ -317,8 +320,6 @@
     "settings": {
         "text": "<b>Hello, my name is %s and welcome to the settings page!</b>\n\nHere, you can configure and customize how the bot works. Use the navigation buttons below to explore all available options and adjust the settings to your needs.",
         "admin-text": "\n\n<i>ℹ️ As an administrator, you also have access to additional options to configure and manage how the bot works in this chat. These settings may affect all members, so please use them carefully.</i>",
-        "user-config": "User settings",
-        "group-config": "Group settings",
         "user-settings": "Your personal settings",
         "user-description": "These preferences belong to your account and apply when you use the bot, including in groups.",
         "user-settings-owner-only": "Only the person who opened these personal settings can change them.",
@@ -327,7 +328,6 @@
         "media": "Media",
         "auto-media": "Automatic media",
         "auto-media-description": "Control whether links to supported social networks are downloaded automatically in this group. Turn individual networks on or off below.",
-        "media-tiktok": "TikTok",
         "streaming": "Streaming",
         "integrations": "Streaming integrations",
         "style": "Card style",

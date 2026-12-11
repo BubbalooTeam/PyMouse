@@ -37,6 +37,9 @@
         "privacy": "🔒️ Privacidade",
         "privacy-policy": "🔒️ Política de Privacidade",
         "source-code": "📦️ Código Fonte (GitHub)"
+        ,"settings-user": "Configurações do usuário"
+        ,"settings-group": "Configurações do grupo"
+        ,"auto-media": "Auto-mídias"
     },
     "chat-type": {
         "checkers": {
@@ -320,8 +323,6 @@
     "settings": {
         "text": "<b>Olá, meu nome é %s e seja bem-vindo à página de configurações!</b>\n\nAqui, você pode configurar e personalizar o funcionamento do bot. Utilize os botões de navegação abaixo para explorar todas as opções disponíveis e ajustar as configurações conforme suas necessidades.",
         "admin-text": "\n\n<i>ℹ️ Como administrador, você também tem acesso a opções adicionais que permitem configurar e gerenciar o funcionamento do bot neste chat. Essas configurações podem afetar todos os membros, portanto, utilize-as com cuidado.</i>",
-        "user-config": "Config. de usuário",
-        "group-config": "Config. do grupo",
         "user-settings": "Suas configurações pessoais",
         "user-description": "Estas preferências pertencem à sua conta e valem quando você usa o bot, inclusive em grupos.",
         "user-settings-owner-only": "Somente quem abriu estas configurações pessoais pode alterá-las.",
@@ -330,7 +331,6 @@
         "media": "Mídia",
         "auto-media": "Auto-mídias",
         "auto-media-description": "Controle o download automático de links de redes sociais neste grupo. Ative ou desative cada rede abaixo.",
-        "media-tiktok": "TikTok",
         "streaming": "Streaming",
         "integrations": "Integrações de Streaming",
         "style": "Estilo do cartão",
