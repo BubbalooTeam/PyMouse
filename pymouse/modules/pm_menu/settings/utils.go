@@ -78,7 +78,9 @@ func userMenu(l func(string) string, inGroup bool, ownerID int64) *telego.Inline
 	}
 	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("settings.streaming"), CallbackData: bindOwner("settings|streaming", ownerID)}})
 	if inGroup {
-		back = "settings|root-group"
+		back = bindOwner("settings|root-group", ownerID)
+	} else {
+		back = bindOwner(back, ownerID)
 	}
 	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: back}})
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: rows}

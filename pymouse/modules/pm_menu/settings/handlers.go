@@ -99,7 +99,11 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 			chatSettings = repositories.ToggleAutoMediaProvider(chat.ID, media.Key, media.DefaultEnabled)
 		}
 	}
-	markup := menu(l, showGroup, cb.From.ID)
+	menuOwnerID := ownerID
+	if menuOwnerID == 0 {
+		menuOwnerID = cb.From.ID
+	}
+	markup := menu(l, showGroup, menuOwnerID)
 	text := fmt.Sprintf(l("settings.text"), ctx.Bot().Username())
 	if showGroup {
 		text += l("settings.admin-text")
@@ -107,7 +111,7 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 	if len(parts) >= 2 && (parts[1] == "root" || parts[1] == "root-group") {
 		// Root settings page.
 	} else if len(parts) >= 2 && (parts[1] == "user" || parts[1] == "user-group") {
-		text, markup = "<b>"+l("settings.user-settings")+"</b>\n\n"+l("settings.user-description"), userMenu(l, chat.Type != telego.ChatTypePrivate, cb.From.ID)
+		text, markup = "<b>"+l("settings.user-settings")+"</b>\n\n"+l("settings.user-description"), userMenu(l, chat.Type != telego.ChatTypePrivate, menuOwnerID)
 	} else if len(parts) >= 2 && parts[1] == "streaming" {
 		text, markup = l("settings.streaming"), streamingMenu(l)
 	} else if len(parts) >= 2 && parts[1] == "group" {
