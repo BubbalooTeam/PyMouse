@@ -92,11 +92,46 @@ func GetStringFromNestedMap(langMap map[string]interface{}, key string) string {
 	return "STRING_UNAVALAIBLE"
 }
 
-func Locale(chat telego.Chat) func(string) string {
+// Language returns the language code selected for a chat, falling back to the
+// default language when the chat has no preference (or an unknown one). It is
+// the language Locale uses, exposed for callers that need language-aware
+// formatting (see Ordinal) instead of just translated strings.
+func Language(chat telego.Chat) string {
 	language := repositories.GetChatLanguage(chat)
-	if language == "" {
-		language = defaultLanguage
+	if _, ok := StringsCache[language]; !ok {
+		return defaultLanguage
 	}
+	return language
+}
+
+// Ordinal formats n as an ordinal for language, e.g. 1 -> "1st" in English.
+// Portuguese uses the grammatical gender to pick the indicator: "10ª" when
+// feminine (as in "pela 10ª vez") and "10º" when masculine. Languages without
+// a dedicated rule use the English -st/-nd/-rd/-th suffixes.
+func Ordinal(n int64, language string, feminine bool) string {
+	if strings.HasPrefix(language, "pt") {
+		if feminine {
+			return fmt.Sprintf("%dª", n)
+		}
+		return fmt.Sprintf("%dº", n)
+	}
+
+	suffix := "th"
+	if n%100 < 11 || n%100 > 13 {
+		switch n % 10 {
+		case 1:
+			suffix = "st"
+		case 2:
+			suffix = "nd"
+		case 3:
+			suffix = "rd"
+		}
+	}
+	return fmt.Sprintf("%d%s", n, suffix)
+}
+
+func Locale(chat telego.Chat) func(string) string {
+	language := Language(chat)
 
 	langMap, ok := StringsCache[language]
 	if !ok {

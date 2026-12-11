@@ -129,7 +129,9 @@ func ExpandRecent(ctx *telegohandler.Context, update telego.Update) error {
 func BackToNowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 	bot := ctx.Bot()
 	callback := update.CallbackQuery
-	l := i18n.Locale(callback.Message.GetChat())
+	chat := callback.Message.GetChat()
+	l := i18n.Locale(chat)
+	language := i18n.Language(chat)
 
 	ownerID, ok := parseOwner(callback.Data, callback.From.ID)
 	if !ok {
@@ -149,7 +151,7 @@ func BackToNowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 	if imageURL == "" {
 		imageURL = "https://telegra.ph/file/bdcf492162713ea5633a1.jpg"
 	}
-	listeningText := getListeningText(trackInfo, l)
+	listeningText := getListeningText(trackInfo, l, language)
 
 	settings := repositories.GetNowListeningSettings(ownerID)
 

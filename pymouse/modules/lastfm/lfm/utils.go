@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"pymouse/pymouse/config"
+	"pymouse/pymouse/helpers/i18n"
 	"pymouse/pymouse/helpers/rapidhttp"
 	"pymouse/pymouse/modules/lastfm/set"
 	"strconv"
@@ -194,14 +195,17 @@ func getTrack(httpClient *http.Client, username string) (LastFMTrackInformations
 	}, nil
 }
 
-func getListeningText(trackInfo LastFMTrackInformations, l func(string) string) string {
+func getListeningText(trackInfo LastFMTrackInformations, l func(string) string, language string) string {
 	textKey := "lastfm.nowplaying.was-listening"
 	if trackInfo.Now {
 		textKey = "lastfm.nowplaying.is-listening"
 	}
 	listeningText := l(textKey)
 	if trackInfo.Playcount > 0 {
-		listeningText += fmt.Sprintf(l("lastfm.nowplaying.userplaycount"), trackInfo.Playcount)
+		listeningText += fmt.Sprintf(
+			l("lastfm.nowplaying.userplaycount"),
+			i18n.Ordinal(trackInfo.Playcount, language, true),
+		)
 	}
 	return fmt.Sprintf("%s.", listeningText)
 }

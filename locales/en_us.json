@@ -209,7 +209,7 @@
             "is-listening": "Is listening",
             "no-username-set": "<b>You haven't set a Last.fm username.</b>\n\n<b>Usage:</b> <code>/set [username]</code>",
             "no-scrobbles": "<b>The user has not listened to any music.</b>",
-            "userplaycount": " for the %dth time",
+            "userplaycount": "\nfor the %s time",
             "was-listening": "Was listening",
             "loved": "liked this song",
             "error": "<b>An error occurred while retrieving the user's playback information.</b>"
@@ -267,7 +267,7 @@
             "is-listening": "Is listening",
             "no-username-set": "<b>You haven't set a stats.fm username.</b>\n\n<b>Usage:</b> <code>/set sf [username]</code>",
             "no-scrobbles": "<b>The user has not listened to any music.</b>",
-            "userplaycount": " for the %dth time",
+            "userplaycount": "\nfor the %s time",
             "was-listening": "Was listening",
             "error": "<b>An error occurred while retrieving the user's playback information.</b>"
         },

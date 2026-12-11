@@ -442,13 +442,22 @@ func DrawScrobbleWithOptions(
 		42,
 	)
 
-	// listening
+	// listening (a locale may break the playcount onto a smaller second line)
+	statusLines := splitListeningLines(listening)
 	dc.SetFontFace(openSans)
 	dc.DrawString(
-		listening,
+		statusLines[0],
 		248,
 		77,
 	)
+	if len(statusLines) > 1 {
+		dc.SetFontFace(arial23)
+		dc.DrawString(
+			statusLines[1],
+			248,
+			95,
+		)
+	}
 
 	// song
 	dc.SetFontFace(songFont)
@@ -607,6 +616,21 @@ func progressiveBlurBackground(coverImg image.Image, w, h int) *image.NRGBA {
 	return out
 }
 
+// splitListeningLines splits a localized listening status into at most two
+// lines, trimming the whitespace around each one. Locales insert a "\n" before
+// the optional playcount so the card can render it as a smaller second line
+// instead of truncating the whole status.
+func splitListeningLines(text string) []string {
+	parts := strings.SplitN(text, "\n", 2)
+	for i, part := range parts {
+		parts[i] = strings.TrimSpace(part)
+	}
+	if len(parts) > 1 && parts[1] == "" {
+		return parts[:1]
+	}
+	return parts
+}
+
 func drawNewCard(
 	dc *gg.Context,
 	coverImg image.Image,
@@ -638,17 +662,21 @@ func drawNewCard(
 	// Sizes are the original 600x250 design values scaled to the output.
 	heavyUser := loadFont(titleHeavyPath, 21*sx)
 	boldStatus := loadFont(titleBoldPath, 16*sx)
+	smallStatus := loadFont(titleBoldPath, 12*sx)
 	heavyTitle := loadFont(titleHeavyPath, 23*sx)
 	heavyArtists := loadFont(titleHeavyPath, 16.5*sx)
 
 	var uniTitle, uniSub, cjkTitle, cjkSub font.Face
+	var uniStatusSm, cjkStatusSm font.Face
 	if fonts.Unicode != "" {
 		uniTitle = loadFont(fonts.Unicode, 23*sx)
 		uniSub = loadFont(fonts.Unicode, 16.5*sx)
+		uniStatusSm = loadFont(fonts.Unicode, 12*sx)
 	}
 	if fonts.CJK != "" {
 		cjkTitle = loadFont(fonts.CJK, 23*sx)
 		cjkSub = loadFont(fonts.CJK, 16.5*sx)
+		cjkStatusSm = loadFont(fonts.CJK, 12*sx)
 	}
 
 	// 3. Album cover: (43, 35), rx=26, object-fit: cover. New uses a 306x148
@@ -692,11 +720,18 @@ func drawNewCard(
 	dc.DrawStringAnchored(truncate(dc, username, 145*sx), 506*sx, 60*sy, 1, 0)
 
 	// Listening status (below username, right-aligned at x=506, y=76, Bold 38%).
-	// The design uses lowercase copy with no trailing period.
+	// The design uses lowercase copy with no trailing period. Translations put
+	// the optional playcount on its own line (e.g. "está ouvindo\npela 10ª
+	// vez"), drawn smaller right below the status so it never gets truncated.
 	statusText := strings.ToLower(strings.TrimRight(strings.TrimSpace(listening), "."))
+	statusLines := splitListeningLines(statusText)
 	dc.SetRGBA255(255, 255, 255, 97)
-	dc.SetFontFace(pickFace(statusText, boldStatus, uniSub, cjkSub))
-	dc.DrawStringAnchored(truncate(dc, statusText, 145*sx), 506*sx, 76*sy, 1, 0)
+	dc.SetFontFace(pickFace(statusLines[0], boldStatus, uniSub, cjkSub))
+	dc.DrawStringAnchored(truncate(dc, statusLines[0], 145*sx), 506*sx, 76*sy, 1, 0)
+	if len(statusLines) > 1 {
+		dc.SetFontFace(pickFace(statusLines[1], smallStatus, uniStatusSm, cjkStatusSm))
+		dc.DrawStringAnchored(truncate(dc, statusLines[1], 145*sx), 506*sx, 91*sy, 1, 0)
+	}
 
 	// Supernova ENT conditional extraction.
 	displayArtists, showSupernova := processArtists(artistName)
