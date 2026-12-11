@@ -1,0 +1,3 @@
+# Keep the prepare scripts runnable after checkout on any platform.
+*.sh  text eol=lf
+*.bat text eol=crlf
