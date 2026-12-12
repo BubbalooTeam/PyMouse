@@ -8,12 +8,12 @@ func menu(l func(string) string, showGroup bool) *telego.InlineKeyboardMarkup {
 	if showGroup {
 		return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
 			{{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsGroupBack|LangMenu"}},
-			{{Text: l("buttons.auto-media"), CallbackData: "settings|auto-media"}},
+			{{Text: l("buttons.auto-media"), CallbackData: "MediaConfig|"}},
 		}}
 	}
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{{
 		{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsUserBack|LangMenu"},
 	}, {
-		{Text: l("buttons.music-settings"), CallbackData: "settings|streaming"},
+		{Text: l("buttons.music-settings"), CallbackData: "StreamingConfig|"},
 	}}}
 }

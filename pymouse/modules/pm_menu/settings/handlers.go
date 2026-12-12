@@ -68,8 +68,8 @@ func SettingsStreamingCallback(ctx *telegohandler.Context, update telego.Update)
 	}
 	text := "<b>" + l("settings.streaming") + "</b>\n\n" + l("settings.streaming-description")
 	markup := &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: l("settings.style"), CallbackData: "settings|style"}},
-		{{Text: l("settings.integrations"), CallbackData: "settings|redirects"}},
+		{{Text: l("settings.style"), CallbackData: "StreamingConfig|styles"}},
+		{{Text: l("settings.integrations"), CallbackData: "StreamingConfig|redirect"}},
 		{{Text: l("buttons.back"), CallbackData: "settings|root"}},
 	}}
 	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
@@ -124,8 +124,8 @@ func SettingsAutoMediaCallback(ctx *telegohandler.Context, update telego.Update)
 	rows := make([][]telego.InlineKeyboardButton, 0, len(middlewares.Media.GetRegistered())+2)
 	statusFor := map[bool]string{true: "✅️", false: "❌️"}
 	rows = append(rows, []telego.InlineKeyboardButton{
-		{Text: l("buttons.auto-media"), CallbackData: "settings|auto-media|noop"},
-		{Text: statusFor[active], CallbackData: "settings|auto-media|toggle"},
+		{Text: l("buttons.auto-media"), CallbackData: "MediaConfig|noop"},
+		{Text: statusFor[active], CallbackData: "MediaConfig|toggle"},
 	})
 
 	for _, media := range middlewares.Media.GetRegistered() {
@@ -133,16 +133,16 @@ func SettingsAutoMediaCallback(ctx *telegohandler.Context, update telego.Update)
 		if !configured {
 			enabled = media.DefaultEnabled
 		}
-		callback := "settings|auto-media|media|" + media.Key
+		callback := "MediaConfig|media|" + media.Key
 		if !active {
-			callback = "settings|auto-media|noop"
+			callback = "MediaConfig|noop"
 		}
 		rows = append(rows, []telego.InlineKeyboardButton{
-			{Text: media.Name, CallbackData: "settings|auto-media|noop"},
+			{Text: media.Name, CallbackData: "MediaConfig|noop"},
 			{Text: statusFor[enabled && active], CallbackData: callback},
 		})
 	}
-	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "settings|root-group"}})
+	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "SettingsGroupBack"}})
 	markup := &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
 	text := "<b>" + l("settings.auto-media") + "</b>\n\n" + l("settings.auto-media-description")
 	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
@@ -186,9 +186,9 @@ func SettingsStyleCallback(ctx *telegohandler.Context, update telego.Update) err
 		if settings.Style == style.value {
 			text += " ✓"
 		}
-		rows = append(rows, []telego.InlineKeyboardButton{{Text: text, CallbackData: "settings|style|" + style.value}})
+		rows = append(rows, []telego.InlineKeyboardButton{{Text: text, CallbackData: "StreamingConfig|styles|" + style.value}})
 	}
-	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "settings|streaming"}})
+	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "StreamingConfig|"}})
 	markup := &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
 	text := "<b>" + l("settings.style") + "</b>\n\n" + l("settings.style-description")
 	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
@@ -232,9 +232,9 @@ func SettingsRedirectsCallback(ctx *telegohandler.Context, update telego.Update)
 		right = "🟢"
 	}
 	markup := &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: left + " " + l("settings.redirect-lt-lb"), CallbackData: "settings|redirects|lfm-lb"}},
-		{{Text: right + " " + l("settings.redirect-lt-sf"), CallbackData: "settings|redirects|lfm-sf"}},
-		{{Text: l("buttons.back"), CallbackData: "settings|streaming"}},
+		{{Text: left + " " + l("settings.redirect-lt-lb"), CallbackData: "StreamingConfig|redirect|lfm-lb"}},
+		{{Text: right + " " + l("settings.redirect-lt-sf"), CallbackData: "StreamingConfig|redirect|lfm-sf"}},
+		{{Text: l("buttons.back"), CallbackData: "StreamingConfig|"}},
 	}}
 	text := "<b>" + l("settings.integrations") + "</b>\n\n" + l("settings.integrations-description")
 	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
