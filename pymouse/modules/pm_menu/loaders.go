@@ -37,7 +37,11 @@ func LoadModule(bS *client.BotStruct) {
 	// Start Handlers
 	bS.Handler.Handle(start.StartMessage, telegram.Command("start", bS.Client.Username()))
 	bS.Handler.Handle(start.StartBackCallback, th.CallbackDataMatches(regexp.MustCompile(`^StartBack$`)))
-	// Settings menu: /settings -> modules -> now listening -> options.
+	// Settings callbacks are registered by route so each route has its own handler.
 	bS.Handler.Handle(settings.SettingsMessage, telegram.Command("settings", bS.Client.Username()))
-	bS.Handler.Handle(settings.SettingsCallback, th.CallbackDataMatches(regexp.MustCompile(`^(?:settings\|.*|SettingsBack|SettingsGroupBack|SettingsUserBack)$`)))
+	bS.Handler.Handle(settings.SettingsRootCallback, th.CallbackDataMatches(regexp.MustCompile(`^(?:settings\|root(?:-group)?|SettingsBack|SettingsGroupBack|SettingsUserBack)$`)))
+	bS.Handler.Handle(settings.SettingsStreamingCallback, th.CallbackDataMatches(regexp.MustCompile(`^settings\|streaming$`)))
+	bS.Handler.Handle(settings.SettingsAutoMediaCallback, th.CallbackDataMatches(regexp.MustCompile(`^settings\|auto-media(?:\|(?:noop|toggle|media\|[^|]+))?$`)))
+	bS.Handler.Handle(settings.SettingsStyleCallback, th.CallbackDataMatches(regexp.MustCompile(`^settings\|style(?:\|[^|]+)?$`)))
+	bS.Handler.Handle(settings.SettingsRedirectsCallback, th.CallbackDataMatches(regexp.MustCompile(`^settings\|redirects(?:\|(?:lfm-lb|lfm-sf))?$`)))
 }

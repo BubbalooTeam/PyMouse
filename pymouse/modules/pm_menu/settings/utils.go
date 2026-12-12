@@ -1,9 +1,6 @@
 package settings
 
 import (
-	"pymouse/pymouse/database/models"
-	"pymouse/pymouse/middlewares"
-
 	"github.com/mymmrac/telego"
 )
 
@@ -19,72 +16,4 @@ func menu(l func(string) string, showGroup bool) *telego.InlineKeyboardMarkup {
 	}, {
 		{Text: l("buttons.music-settings"), CallbackData: "settings|streaming"},
 	}}}
-}
-
-func mediaToggleRow(label string, enabled bool, callback string, disabled bool) []telego.InlineKeyboardButton {
-	status := "❌️"
-	if enabled && !disabled {
-		status = "✅️"
-	}
-	if disabled {
-		callback = "settings|auto-media|noop"
-	}
-	return []telego.InlineKeyboardButton{
-		{Text: label, CallbackData: "settings|auto-media|noop"},
-		{Text: status, CallbackData: callback},
-	}
-}
-
-func autoMediaMenu(l func(string) string, settings models.ChatSettings) *telego.InlineKeyboardMarkup {
-	active := settings.AutoMediaEnabled == nil || *settings.AutoMediaEnabled
-	rows := [][]telego.InlineKeyboardButton{mediaToggleRow(l("buttons.auto-media"), active, "settings|auto-media|toggle", false)}
-	for _, media := range middlewares.Media.GetRegistered() {
-		enabled, configured := settings.AutoMedia[media.Key]
-		if !configured {
-			enabled = media.DefaultEnabled
-		}
-		rows = append(rows, mediaToggleRow(media.Name, enabled, "settings|auto-media|media|"+media.Key, !active))
-	}
-	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "settings|root-group"}})
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
-}
-
-func streamingMenu(l func(string) string) *telego.InlineKeyboardMarkup {
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: l("settings.style"), CallbackData: "settings|style"}},
-		{{Text: l("settings.integrations"), CallbackData: "settings|redirects"}},
-		{{Text: l("buttons.back"), CallbackData: "settings|root"}},
-	}}
-}
-
-func redirects(l func(string) string, settings models.MiscSettings) *telego.InlineKeyboardMarkup {
-	left := "🔴"
-	if settings.RedirectLastFMToListenBrainz {
-		left = "🟢"
-	}
-	right := "🔴"
-	if settings.RedirectLastFMToStatsFM {
-		right = "🟢"
-	}
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: left + " " + l("settings.redirect-lt-lb"), CallbackData: "settings|redirects|lfm-lb"}},
-		{{Text: right + " " + l("settings.redirect-lt-sf"), CallbackData: "settings|redirects|lfm-sf"}},
-		{{Text: l("buttons.back"), CallbackData: "settings|streaming"}},
-	}}
-}
-
-func styleMenu(l func(string) string, settings models.NowListeningSettings) *telego.InlineKeyboardMarkup {
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: l("settings.styles.new") + selected(settings.Style, "new"), CallbackData: "settings|style|new"}},
-		{{Text: l("settings.styles.new-2") + selected(settings.Style, "new-2"), CallbackData: "settings|style|new-2"}},
-		{{Text: l("settings.styles.old") + selected(settings.Style, "old"), CallbackData: "settings|style|old"}},
-		{{Text: l("buttons.back"), CallbackData: "settings|streaming"}},
-	}}
-}
-
-func selected(current, value string) string {
-	if current == value {
-		return " ✓"
-	}
-	return ""
 }
