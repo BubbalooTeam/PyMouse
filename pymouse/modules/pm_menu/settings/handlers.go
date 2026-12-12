@@ -23,11 +23,10 @@ func SettingsMessage(ctx *telegohandler.Context, update telego.Update) error {
 	text := fmt.Sprintf(l("settings.text"), ctx.Bot().Username())
 	showGroup := chat.Type != telego.ChatTypePrivate
 	if showGroup {
-		if !admin.CheckAdmin(ctx, update, ctx.Bot(), 0, l) {
-			showGroup = false
-		} else {
-			text += l("settings.admin-text")
+		if !admin.CheckAdmin(ctx, update, ctx.Bot(), admin.PermChangeInfo, l) {
+			return nil
 		}
+		text += l("settings.admin-text")
 	}
 	_, err := ctx.Bot().SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(chatID), Text: text, ReplyMarkup: menu(l, showGroup, update.Message.From.ID), ParseMode: "HTML"})
 	return err
@@ -63,22 +62,15 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
 	}
 	route := parts[1]
-	showGroup := chat.Type != telego.ChatTypePrivate && (strings.HasSuffix(route, "-group") || route == "root-group" || route == "group" || route == "group-options" || route == "auto-media")
-	isAdmin := false
-	if showGroup {
-		isAdmin = admin.CheckAdmin(ctx, update, ctx.Bot(), 0, l)
-		if !isAdmin && route != "root-group" {
-			return nil
-		}
-		if !isAdmin {
-			showGroup = false
-		}
+	if chat.Type != telego.ChatTypePrivate && (route == "user" || route == "user-group" || route == "streaming" || route == "style" || route == "redirects" || route == "now-listening") {
+		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: l("settings.user-private-only"), ShowAlert: true})
 	}
+	showGroup := chat.Type != telego.ChatTypePrivate && (strings.HasSuffix(route, "-group") || route == "root-group" || route == "group" || route == "group-options" || route == "auto-media")
 	if strings.HasSuffix(route, "-group") && route != "root-group" {
 		parts[1] = strings.TrimSuffix(route, "-group")
 	}
-	if parts[1] == "group" || parts[1] == "group-options" || parts[1] == "auto-media" {
-		if !admin.CheckAdmin(ctx, update, ctx.Bot(), 0, l) {
+	if chat.Type != telego.ChatTypePrivate && showGroup {
+		if !admin.CheckAdmin(ctx, update, ctx.Bot(), admin.PermChangeInfo, l) {
 			return nil
 		}
 	}

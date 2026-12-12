@@ -9,18 +9,16 @@ import (
 )
 
 func menu(l func(string) string, showGroup bool, ownerID int64) *telego.InlineKeyboardMarkup {
+	if showGroup {
+		return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
+			{{Text: l("buttons.settings-group"), CallbackData: "settings|group"}},
+		}}
+	}
 	userCallback := "settings|user"
-	if showGroup {
-		userCallback = "settings|user-group"
-	}
 	userCallback = bindOwner(userCallback, ownerID)
-	rows := [][]telego.InlineKeyboardButton{
-		{{Text: l("buttons.settings-user"), CallbackData: userCallback}},
-	}
-	if showGroup {
-		rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.settings-group"), CallbackData: "settings|group"}})
-	}
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
+	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{{
+		{Text: l("buttons.settings-user"), CallbackData: userCallback},
+	}}}
 }
 
 func groupMenu(l func(string) string) *telego.InlineKeyboardMarkup {

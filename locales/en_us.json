@@ -323,6 +323,7 @@
         "user-settings": "Your personal settings",
         "user-description": "These preferences belong to your account and apply when you use the bot, including in groups.",
         "user-settings-owner-only": "Only the person who opened these personal settings can change them.",
+        "user-private-only": "Personal settings are only available in a private chat with the bot.",
         "group-settings": "Group settings",
         "group-description": "These options affect everyone in this chat. Only group administrators can change them.",
         "media": "Media",

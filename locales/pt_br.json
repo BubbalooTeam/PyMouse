@@ -326,6 +326,7 @@
         "user-settings": "Suas configurações pessoais",
         "user-description": "Estas preferências pertencem à sua conta e valem quando você usa o bot, inclusive em grupos.",
         "user-settings-owner-only": "Somente quem abriu estas configurações pessoais pode alterá-las.",
+        "user-private-only": "As configurações pessoais estão disponíveis somente no chat privado com o bot.",
         "group-settings": "Configurações do grupo",
         "group-description": "Estas opções afetam todos neste grupo. Somente administradores podem alterá-las.",
         "media": "Mídia",
