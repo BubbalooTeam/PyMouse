@@ -29,7 +29,7 @@ func groupMenu(l func(string) string) *telego.InlineKeyboardMarkup {
 }
 
 func autoMediaMenu(l func(string) string, settings models.ChatSettings) *telego.InlineKeyboardMarkup {
-	active := settings.AutoMediaEnabled
+	active := settings.AutoMediaEnabled == nil || *settings.AutoMediaEnabled
 	autoMediaCheck := " [❌️]"
 	if active {
 		autoMediaCheck = " [✅️]"

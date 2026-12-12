@@ -9,6 +9,6 @@ type ChatsInformations struct {
 }
 
 type ChatSettings struct {
-	AutoMediaEnabled bool            `bson:"auto-media-enabled" json:"auto-media-enabled"`
+	AutoMediaEnabled *bool           `bson:"auto-media-enabled,omitempty" json:"auto-media-enabled,omitempty"`
 	AutoMedia        map[string]bool `bson:"auto-media,omitempty" json:"auto-media,omitempty"`
 }

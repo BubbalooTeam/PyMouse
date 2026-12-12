@@ -53,11 +53,14 @@ func IsAutoMediaEnabled(chatID int64, media string, defaultEnabled, isPrivate bo
 		return true
 	}
 	chat := FindChat(chatID)
-	if chat == nil || chat.Settings.AutoMedia == nil {
+	if chat == nil {
 		return defaultEnabled
 	}
-	if !chat.Settings.AutoMediaEnabled {
+	if chat.Settings.AutoMediaEnabled != nil && !*chat.Settings.AutoMediaEnabled {
 		return false
+	}
+	if chat.Settings.AutoMedia == nil {
+		return defaultEnabled
 	}
 	enabled, configured := chat.Settings.AutoMedia[media]
 	if !configured {
@@ -71,9 +74,14 @@ func ToggleChatAutoMedia(chatID int64, defaults map[string]bool) models.ChatSett
 	if settings.AutoMedia == nil {
 		settings.AutoMedia = copyMediaSettings(defaults)
 	}
-	settings.AutoMediaEnabled = !settings.AutoMediaEnabled
+	enabled := true
+	if settings.AutoMediaEnabled != nil {
+		enabled = *settings.AutoMediaEnabled
+	}
+	enabled = !enabled
+	settings.AutoMediaEnabled = &enabled
 	database.NewMongoCollection("chats").UpdateOne(bson.M{"chat_id": chatID}, bson.M{
-		"settings.auto-media-enabled": settings.AutoMediaEnabled,
+		"settings.auto-media-enabled": enabled,
 		"settings.auto-media":         settings.AutoMedia,
 	})
 	return settings
@@ -81,7 +89,7 @@ func ToggleChatAutoMedia(chatID int64, defaults map[string]bool) models.ChatSett
 
 func ToggleAutoMediaProvider(chatID int64, media string, defaultEnabled bool) models.ChatSettings {
 	settings := GetChatSettings(chatID)
-	if !settings.AutoMediaEnabled {
+	if settings.AutoMediaEnabled != nil && !*settings.AutoMediaEnabled {
 		return settings
 	}
 	if settings.AutoMedia == nil {
