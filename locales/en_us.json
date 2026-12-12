@@ -25,6 +25,7 @@
         "about": "ℹ️ About",
         "back": "Back",
         "change-language": "🌐 Change your language",
+        "music-settings": "Music",
         "channel-news": "📬️ PyMouse News",
         "create-lastfm": "🎧 Create Last.fm account",
         "create-listenbrainz": "🎧 Create ListenBrainz account",
@@ -328,7 +329,8 @@
         "media": "Media",
         "auto-media": "Automatic media",
         "auto-media-description": "Control whether links to supported social networks are downloaded automatically in this group. Turn individual networks on or off below.",
-        "streaming": "Music and playback",
+        "streaming": "Music preferences",
+        "streaming-description": "Set your now-playing card style and choose which service handles your Last.fm commands.",
         "integrations": "Streaming integrations",
         "style": "Card style",
         "styles": {

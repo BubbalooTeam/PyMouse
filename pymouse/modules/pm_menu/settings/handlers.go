@@ -100,7 +100,7 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 	} else if len(parts) >= 2 && (parts[1] == "user" || parts[1] == "user-group") {
 		text, markup = "<b>"+l("settings.user-settings")+"</b>\n\n"+l("settings.user-description"), userMenu(l)
 	} else if len(parts) >= 2 && parts[1] == "streaming" {
-		text, markup = l("settings.streaming"), streamingMenu(l)
+		text, markup = "<b>"+l("settings.streaming")+"</b>\n\n"+l("settings.streaming-description"), streamingMenu(l)
 	} else if len(parts) >= 2 && parts[1] == "group" {
 		text, markup = "<b>"+l("settings.group-settings")+"</b>\n\n"+l("settings.group-description"), groupMenu(l)
 	} else if len(parts) >= 2 && parts[1] == "auto-media" {

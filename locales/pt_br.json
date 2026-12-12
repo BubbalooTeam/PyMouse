@@ -25,6 +25,7 @@
         "about": "ℹ️ Sobre",
         "back": "Voltar",
         "change-language": "🌐 Alterar idioma",
+        "music-settings": "Música",
         "channel-news": "📬️ Notícias do PyMouse",
         "create-lastfm": "🎧 Criar conta do Last.fm",
         "create-listenbrainz": "🎧 Criar conta do ListenBrainz",
@@ -331,7 +332,8 @@
         "media": "Mídia",
         "auto-media": "Auto-mídias",
         "auto-media-description": "Controle o download automático de links de redes sociais neste grupo. Ative ou desative cada rede abaixo.",
-        "streaming": "Música e reprodução",
+        "streaming": "Preferências de música",
+        "streaming-description": "Defina o estilo dos cartões Tocando agora e escolha o serviço usado nos comandos do Last.fm.",
         "integrations": "Integrações de Streaming",
         "style": "Estilo do cartão",
         "styles": {

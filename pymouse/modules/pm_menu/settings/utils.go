@@ -66,7 +66,7 @@ func autoMediaMenu(l func(string) string, settings models.ChatSettings) *telego.
 func userMenu(l func(string) string) *telego.InlineKeyboardMarkup {
 	rows := [][]telego.InlineKeyboardButton{
 		{{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsUserBack|LangMenu"}},
-		{{Text: l("settings.streaming"), CallbackData: "settings|streaming"}},
+		{{Text: l("buttons.music-settings"), CallbackData: "settings|streaming"}},
 		{{Text: l("buttons.back"), CallbackData: "settings|root"}},
 	}
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
