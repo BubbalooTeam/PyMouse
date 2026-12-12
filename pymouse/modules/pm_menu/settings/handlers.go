@@ -64,13 +64,20 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 	}
 	route := parts[1]
 	showGroup := chat.Type != telego.ChatTypePrivate && (strings.HasSuffix(route, "-group") || route == "root-group" || route == "group" || route == "group-options" || route == "auto-media")
-	if showGroup && !admin.CheckAdmin(ctx, update, ctx.Bot(), 0, l) {
-		return nil
+	isAdmin := false
+	if showGroup {
+		isAdmin = admin.CheckAdmin(ctx, update, ctx.Bot(), 0, l)
+		if !isAdmin && route != "root-group" {
+			return nil
+		}
+		if !isAdmin {
+			showGroup = false
+		}
 	}
 	if strings.HasSuffix(route, "-group") && route != "root-group" {
 		parts[1] = strings.TrimSuffix(route, "-group")
 	}
-	if parts[1] == "group" || parts[1] == "group-options" || parts[1] == "root-group" || parts[1] == "auto-media" {
+	if parts[1] == "group" || parts[1] == "group-options" || parts[1] == "auto-media" {
 		if !admin.CheckAdmin(ctx, update, ctx.Bot(), 0, l) {
 			return nil
 		}
