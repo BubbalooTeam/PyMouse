@@ -28,36 +28,29 @@ func groupMenu(l func(string) string) *telego.InlineKeyboardMarkup {
 	}}
 }
 
+func mediaToggleRow(label string, enabled bool, callback string, disabled bool) []telego.InlineKeyboardButton {
+	status := " ❌️"
+	if enabled && !disabled {
+		status = " ✅️"
+	}
+	if disabled {
+		callback = "settings|auto-media|noop"
+	}
+	return []telego.InlineKeyboardButton{
+		{Text: label, CallbackData: "settings|auto-media|noop"},
+		{Text: status, CallbackData: callback},
+	}
+}
+
 func autoMediaMenu(l func(string) string, settings models.ChatSettings) *telego.InlineKeyboardMarkup {
 	active := settings.AutoMediaEnabled == nil || *settings.AutoMediaEnabled
-	autoMediaCheck := " [❌️]"
-	if active {
-		autoMediaCheck = " [✅️]"
-	}
-	rows := [][]telego.InlineKeyboardButton{
-		{
-			{Text: l("buttons.auto-media"), CallbackData: "settings|auto-media|noop"},
-			{Text: autoMediaCheck, CallbackData: "settings|auto-media|toggle"},
-		},
-	}
+	rows := [][]telego.InlineKeyboardButton{mediaToggleRow(l("buttons.auto-media"), active, "settings|auto-media|toggle", false)}
 	for _, media := range middlewares.Media.GetRegistered() {
-		status := " [❌️]"
-		callback := "settings|auto-media|noop"
-		if active {
-			enabled, configured := settings.AutoMedia[media.Key]
-			if !configured {
-				enabled = media.DefaultEnabled
-			}
-			status = " [❌️]"
-			callback = "settings|auto-media|media|" + media.Key
-			if enabled {
-				status = " [✅️]"
-			}
+		enabled, configured := settings.AutoMedia[media.Key]
+		if !configured {
+			enabled = media.DefaultEnabled
 		}
-		rows = append(rows, []telego.InlineKeyboardButton{
-			{Text: media.Name, CallbackData: "settings|auto-media|noop"},
-			{Text: status, CallbackData: callback},
-		})
+		rows = append(rows, mediaToggleRow(media.Name, enabled, "settings|auto-media|media|"+media.Key, !active))
 	}
 	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "settings|group"}})
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
