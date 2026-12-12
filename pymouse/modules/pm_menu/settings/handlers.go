@@ -28,7 +28,7 @@ func SettingsMessage(ctx *telegohandler.Context, update telego.Update) error {
 		}
 		text += l("settings.admin-text")
 	}
-	_, err := ctx.Bot().SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(chatID), Text: text, ReplyMarkup: menu(l, showGroup, update.Message.From.ID), ParseMode: "HTML"})
+	_, err := ctx.Bot().SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(chatID), Text: text, ReplyMarkup: menu(l, showGroup), ParseMode: "HTML"})
 	return err
 }
 
@@ -49,14 +49,6 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 	}
 	if len(parts) < 2 {
 		return nil
-	}
-	ownerID := int64(0)
-	if len(parts) >= 3 && strings.HasPrefix(parts[len(parts)-1], "owner:") {
-		_, _ = fmt.Sscanf(parts[len(parts)-1], "owner:%d", &ownerID)
-		parts = parts[:len(parts)-1]
-	}
-	if ownerID != 0 && cb.From.ID != ownerID {
-		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: l("settings.user-settings-owner-only"), ShowAlert: true})
 	}
 	if len(parts) >= 3 && parts[1] == "auto-media" && parts[2] == "noop" {
 		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
@@ -98,11 +90,7 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 			chatSettings = repositories.ToggleAutoMediaProvider(chat.ID, media.Key, media.DefaultEnabled)
 		}
 	}
-	menuOwnerID := ownerID
-	if menuOwnerID == 0 {
-		menuOwnerID = cb.From.ID
-	}
-	markup := menu(l, showGroup, menuOwnerID)
+	markup := menu(l, showGroup)
 	text := fmt.Sprintf(l("settings.text"), ctx.Bot().Username())
 	if showGroup {
 		text += l("settings.admin-text")
@@ -110,7 +98,7 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 	if len(parts) >= 2 && (parts[1] == "root" || parts[1] == "root-group") {
 		// Root settings page.
 	} else if len(parts) >= 2 && (parts[1] == "user" || parts[1] == "user-group") {
-		text, markup = "<b>"+l("settings.user-settings")+"</b>\n\n"+l("settings.user-description"), userMenu(l, chat.Type != telego.ChatTypePrivate, menuOwnerID)
+		text, markup = "<b>"+l("settings.user-settings")+"</b>\n\n"+l("settings.user-description"), userMenu(l)
 	} else if len(parts) >= 2 && parts[1] == "streaming" {
 		text, markup = l("settings.streaming"), streamingMenu(l)
 	} else if len(parts) >= 2 && parts[1] == "group" {

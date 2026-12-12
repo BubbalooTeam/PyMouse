@@ -8,14 +8,13 @@ import (
 	"github.com/mymmrac/telego"
 )
 
-func menu(l func(string) string, showGroup bool, ownerID int64) *telego.InlineKeyboardMarkup {
+func menu(l func(string) string, showGroup bool) *telego.InlineKeyboardMarkup {
 	if showGroup {
 		return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
 			{{Text: l("buttons.settings-group"), CallbackData: "settings|group"}},
 		}}
 	}
 	userCallback := "settings|user"
-	userCallback = bindOwner(userCallback, ownerID)
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{{
 		{Text: l("buttons.settings-user"), CallbackData: userCallback},
 	}}}
@@ -64,23 +63,12 @@ func autoMediaMenu(l func(string) string, settings models.ChatSettings) *telego.
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
 }
 
-func bindOwner(callback string, ownerID int64) string {
-	return fmt.Sprintf("%s|owner:%d", callback, ownerID)
-}
-
-func userMenu(l func(string) string, inGroup bool, ownerID int64) *telego.InlineKeyboardMarkup {
-	back := "settings|root"
-	rows := make([][]telego.InlineKeyboardButton, 0, 4)
-	if !inGroup {
-		rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsUserBack|LangMenu"}})
+func userMenu(l func(string) string) *telego.InlineKeyboardMarkup {
+	rows := [][]telego.InlineKeyboardButton{
+		{{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsUserBack|LangMenu"}},
+		{{Text: l("settings.streaming"), CallbackData: "settings|streaming"}},
+		{{Text: l("buttons.back"), CallbackData: "settings|root"}},
 	}
-	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("settings.streaming"), CallbackData: bindOwner("settings|streaming", ownerID)}})
-	if inGroup {
-		back = bindOwner("settings|root-group", ownerID)
-	} else {
-		back = bindOwner(back, ownerID)
-	}
-	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: back}})
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
 }
 
