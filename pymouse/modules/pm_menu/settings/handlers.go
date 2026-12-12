@@ -26,7 +26,6 @@ func SettingsMessage(ctx *telegohandler.Context, update telego.Update) error {
 		if !admin.CheckAdmin(ctx, update, ctx.Bot(), admin.PermChangeInfo, l) {
 			return nil
 		}
-		text += l("settings.admin-text")
 	}
 	_, err := ctx.Bot().SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(chatID), Text: text, ReplyMarkup: menu(l, showGroup), ParseMode: "HTML"})
 	return err
@@ -43,9 +42,9 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 	if len(parts) == 1 && parts[0] == "SettingsBack" {
 		parts = []string{"settings", "root"}
 	} else if len(parts) == 1 && parts[0] == "SettingsGroupBack" {
-		parts = []string{"settings", "group"}
+		parts = []string{"settings", "root-group"}
 	} else if len(parts) == 1 && parts[0] == "SettingsUserBack" {
-		parts = []string{"settings", "user"}
+		parts = []string{"settings", "root"}
 	}
 	if len(parts) < 2 {
 		return nil
@@ -92,9 +91,6 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 	}
 	markup := menu(l, showGroup)
 	text := fmt.Sprintf(l("settings.text"), ctx.Bot().Username())
-	if showGroup {
-		text += l("settings.admin-text")
-	}
 	if len(parts) >= 2 && (parts[1] == "root" || parts[1] == "root-group") {
 		// Root settings page.
 	} else if len(parts) >= 2 && (parts[1] == "user" || parts[1] == "user-group") {

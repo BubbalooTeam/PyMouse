@@ -11,12 +11,14 @@ import (
 func menu(l func(string) string, showGroup bool) *telego.InlineKeyboardMarkup {
 	if showGroup {
 		return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-			{{Text: l("buttons.settings-group"), CallbackData: "settings|group"}},
+			{{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsGroupBack|LangMenu"}},
+			{{Text: l("buttons.auto-media"), CallbackData: "settings|auto-media"}},
 		}}
 	}
-	userCallback := "settings|user"
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{{
-		{Text: l("buttons.settings-user"), CallbackData: userCallback},
+		{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsUserBack|LangMenu"},
+	}, {
+		{Text: l("buttons.music-settings"), CallbackData: "settings|streaming"},
 	}}}
 }
 
@@ -52,7 +54,7 @@ func autoMediaMenu(l func(string) string, settings models.ChatSettings) *telego.
 		}
 		rows = append(rows, mediaToggleRow(media.Name, enabled, "settings|auto-media|media|"+media.Key, !active))
 	}
-	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "settings|group"}})
+	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "settings|root-group"}})
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
 }
 
@@ -69,7 +71,7 @@ func streamingMenu(l func(string) string) *telego.InlineKeyboardMarkup {
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
 		{{Text: l("settings.style"), CallbackData: "settings|style"}},
 		{{Text: l("settings.integrations"), CallbackData: "settings|redirects"}},
-		{{Text: l("buttons.back"), CallbackData: "settings|user"}},
+		{{Text: l("buttons.back"), CallbackData: "settings|root"}},
 	}}
 }
 
@@ -106,15 +108,6 @@ func nowListening(l func(string) string, settings models.NowListeningSettings, s
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
 		{{Text: fmt.Sprintf(l("settings.style-name"), formatStyleName(settings.Style)), CallbackData: style}},
 		{{Text: l("buttons.back"), CallbackData: back}},
-	}}
-}
-
-func styles(l func(string) string, settings models.NowListeningSettings, showGroup bool) *telego.InlineKeyboardMarkup {
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: l("settings.styles.new") + selected(settings.Style, "new"), CallbackData: "settings|style|new"}},
-		{{Text: l("settings.styles.new-2") + selected(settings.Style, "new-2"), CallbackData: "settings|style|new-2"}},
-		{{Text: l("settings.styles.old") + selected(settings.Style, "old"), CallbackData: "settings|style|old"}},
-		{{Text: l("buttons.back"), CallbackData: "settings|streaming"}},
 	}}
 }
 
