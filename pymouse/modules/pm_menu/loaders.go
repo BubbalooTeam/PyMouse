@@ -39,9 +39,9 @@ func LoadModule(bS *client.BotStruct) {
 	bS.Handler.Handle(start.StartBackCallback, th.CallbackDataMatches(regexp.MustCompile(`^StartBack$`)))
 	// Settings callbacks
 	bS.Handler.Handle(settings.SettingsMessage, telegram.Command("settings", bS.Client.Username()))
-	bS.Handler.Handle(settings.StreamingConfigButtonCallback, th.CallbackDataPrefix("StreamingConfig|"))
+	bS.Handler.Handle(settings.StreamingConfigButtonCallback, th.CallbackDataMatches(regexp.MustCompile(`^StreamingConfig\|(.*)$`)))
 	bS.Handler.Handle(settings.StreamingConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^StreamingConfigMenu$`)))
 	bS.Handler.Handle(settings.MediaConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^MediaConfigMenu$`)))
-	bS.Handler.Handle(settings.MediaConfigButtonCallback, th.CallbackDataPrefix("MediaConfig|"))
-	bS.Handler.Handle(settings.SettingsRootCallback, th.CallbackDataMatches(regexp.MustCompile(`^(?:settings\|root(?:-group)?|SettingsBack|SettingsGroupBack|SettingsUserBack)$`)))
+	bS.Handler.Handle(settings.MediaConfigButtonCallback, th.CallbackDataMatches(regexp.MustCompile(`^MediaConfig\|(.*)$`)))
+	bS.Handler.Handle(settings.SettingsRootCallback, th.CallbackDataMatches(regexp.MustCompile(`^SettingsMenu$`)))
 }

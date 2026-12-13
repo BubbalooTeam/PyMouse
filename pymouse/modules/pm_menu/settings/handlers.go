@@ -94,7 +94,7 @@ func renderStreamingConfig(ctx *telegohandler.Context, update telego.Update) err
 	markup := &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
 		{{Text: l("settings.style"), CallbackData: "StreamingConfig|styles"}},
 		{{Text: l("settings.integrations"), CallbackData: "StreamingConfig|redirect"}},
-		{{Text: l("buttons.back"), CallbackData: "settings|root"}},
+		{{Text: l("buttons.back"), CallbackData: "SettingsMenu"}},
 	}}
 	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
 		ChatID:      telegoutil.ID(chat.ID),
@@ -173,7 +173,7 @@ func renderMediaConfig(ctx *telegohandler.Context, update telego.Update, handleA
 			{Text: statusFor[enabled && active], CallbackData: callback},
 		})
 	}
-	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "SettingsGroupBack"}})
+	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "SettingsMenu"}})
 	markup := &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
 	text := "<b>" + l("settings.auto-media") + "</b>\n\n" + l("settings.auto-media-description")
 	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{

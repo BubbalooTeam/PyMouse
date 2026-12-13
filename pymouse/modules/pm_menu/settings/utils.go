@@ -7,12 +7,12 @@ import (
 func menu(l func(string) string, showGroup bool) *telego.InlineKeyboardMarkup {
 	if showGroup {
 		return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-			{{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsGroupBack|LangMenu"}},
+			{{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsMenu|LangMenu"}},
 			{{Text: l("buttons.auto-media"), CallbackData: "MediaConfigMenu"}},
 		}}
 	}
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{{
-		{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsUserBack|LangMenu"},
+		{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsMenu|LangMenu"},
 	}, {
 		{Text: l("buttons.music-settings"), CallbackData: "StreamingConfigMenu"},
 	}}}
@@ -35,7 +35,7 @@ func streamingStylesMenu(l func(string) string, style string) *telego.InlineKeyb
 		}
 		rows = append(rows, []telego.InlineKeyboardButton{{Text: text, CallbackData: "StreamingConfig|styles|" + item.value}})
 	}
-	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "StreamingConfigMenu"}})
+	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "SettingsMenu"}})
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
 }
 
@@ -50,6 +50,6 @@ func streamingRedirectsMenu(l func(string) string, lastFMToListenBrainz, lastFMT
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
 		{{Text: left + " " + l("settings.redirect-lt-lb"), CallbackData: "StreamingConfig|redirect|lfm-lb"}},
 		{{Text: right + " " + l("settings.redirect-lt-sf"), CallbackData: "StreamingConfig|redirect|lfm-sf"}},
-		{{Text: l("buttons.back"), CallbackData: "StreamingConfigMenu"}},
+		{{Text: l("buttons.back"), CallbackData: "SettingsMenu"}},
 	}}
 }
