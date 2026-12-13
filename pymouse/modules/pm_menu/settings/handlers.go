@@ -56,7 +56,31 @@ func SettingsRootCallback(ctx *telegohandler.Context, update telego.Update) erro
 	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
 }
 
-func SettingsStreamingCallback(ctx *telegohandler.Context, update telego.Update) error {
+func StreamingConfigMenu(ctx *telegohandler.Context, update telego.Update) error {
+	return renderStreamingConfig(ctx, update)
+}
+
+func StreamingConfigButtonCallback(ctx *telegohandler.Context, update telego.Update) error {
+	if update.CallbackQuery == nil {
+		return nil
+	}
+
+	parts := strings.Split(update.CallbackQuery.Data, "|")
+	if len(parts) < 2 {
+		return nil
+	}
+
+	switch parts[1] {
+	case "styles":
+		return renderStreamingStyles(ctx, update)
+	case "redirect":
+		return renderStreamingRedirects(ctx, update)
+	default:
+		return nil
+	}
+}
+
+func renderStreamingConfig(ctx *telegohandler.Context, update telego.Update) error {
 	cb := update.CallbackQuery
 	if cb == nil || cb.Message == nil {
 		return nil
@@ -84,7 +108,15 @@ func SettingsStreamingCallback(ctx *telegohandler.Context, update telego.Update)
 	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
 }
 
-func SettingsAutoMediaCallback(ctx *telegohandler.Context, update telego.Update) error {
+func MediaConfigMenu(ctx *telegohandler.Context, update telego.Update) error {
+	return renderMediaConfig(ctx, update, false)
+}
+
+func MediaConfigButtonCallback(ctx *telegohandler.Context, update telego.Update) error {
+	return renderMediaConfig(ctx, update, true)
+}
+
+func renderMediaConfig(ctx *telegohandler.Context, update telego.Update, handleAction bool) error {
 	cb := update.CallbackQuery
 	if cb == nil || cb.Message == nil {
 		return nil
@@ -94,29 +126,28 @@ func SettingsAutoMediaCallback(ctx *telegohandler.Context, update telego.Update)
 	if chat.Type != telego.ChatTypePrivate && !admin.CheckAdmin(ctx, update, ctx.Bot(), admin.PermChangeInfo, l) {
 		return nil
 	}
-	parts := strings.Split(cb.Data, "|")
-	action := ""
-	if len(parts) > 2 {
-		action = parts[2]
-	}
-	if action == "noop" {
-		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
-	}
-	if action == "media" && len(parts) > 3 {
-		action += "|" + parts[3]
-	}
 	chatID := chat.ID
-	switch {
-	case action == "toggle":
-		defaults := make(map[string]bool)
-		for _, media := range middlewares.Media.GetRegistered() {
-			defaults[media.Key] = media.DefaultEnabled
+	if handleAction {
+		parts := strings.Split(cb.Data, "|")
+		action := ""
+		if len(parts) > 1 {
+			action = parts[1]
 		}
-		repositories.ToggleChatAutoMedia(chatID, defaults)
-	case strings.HasPrefix(action, "media|"):
-		key := strings.TrimPrefix(action, "media|")
-		if media, ok := middlewares.Media.Get(key); ok {
-			repositories.ToggleAutoMediaProvider(chatID, media.Key, media.DefaultEnabled)
+		if action == "noop" {
+			return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
+		}
+		switch {
+		case action == "toggle":
+			defaults := make(map[string]bool)
+			for _, media := range middlewares.Media.GetRegistered() {
+				defaults[media.Key] = media.DefaultEnabled
+			}
+			repositories.ToggleChatAutoMedia(chatID, defaults)
+		case strings.HasPrefix(action, "media|"):
+			key := strings.TrimPrefix(action, "media|")
+			if media, ok := middlewares.Media.Get(key); ok {
+				repositories.ToggleAutoMediaProvider(chatID, media.Key, media.DefaultEnabled)
+			}
 		}
 	}
 	chatSettings := repositories.GetChatSettings(chatID)
@@ -157,7 +188,7 @@ func SettingsAutoMediaCallback(ctx *telegohandler.Context, update telego.Update)
 	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
 }
 
-func SettingsStyleCallback(ctx *telegohandler.Context, update telego.Update) error {
+func renderStreamingStyles(ctx *telegohandler.Context, update telego.Update) error {
 	cb := update.CallbackQuery
 	if cb == nil || cb.Message == nil {
 		return nil
@@ -172,24 +203,7 @@ func SettingsStyleCallback(ctx *telegohandler.Context, update telego.Update) err
 		repositories.SetNowListeningStyle(cb.From.ID, parts[2])
 	}
 	settings := repositories.GetNowListeningSettings(cb.From.ID)
-	styles := []struct {
-		name  string
-		value string
-	}{
-		{l("settings.styles.new"), "new"},
-		{l("settings.styles.new-2"), "new-2"},
-		{l("settings.styles.old"), "old"},
-	}
-	rows := make([][]telego.InlineKeyboardButton, 0, len(styles)+1)
-	for _, style := range styles {
-		text := style.name
-		if settings.Style == style.value {
-			text += " ✓"
-		}
-		rows = append(rows, []telego.InlineKeyboardButton{{Text: text, CallbackData: "StreamingConfig|styles|" + style.value}})
-	}
-	rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "StreamingConfig|"}})
-	markup := &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
+	markup := streamingStylesMenu(l, settings.Style)
 	text := "<b>" + l("settings.style") + "</b>\n\n" + l("settings.style-description")
 	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
 		ChatID:      telegoutil.ID(chat.ID),
@@ -203,7 +217,7 @@ func SettingsStyleCallback(ctx *telegohandler.Context, update telego.Update) err
 	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
 }
 
-func SettingsRedirectsCallback(ctx *telegohandler.Context, update telego.Update) error {
+func renderStreamingRedirects(ctx *telegohandler.Context, update telego.Update) error {
 	cb := update.CallbackQuery
 	if cb == nil || cb.Message == nil {
 		return nil
@@ -223,19 +237,7 @@ func SettingsRedirectsCallback(ctx *telegohandler.Context, update telego.Update)
 		}
 	}
 	miscSettings := repositories.GetMiscSettings(cb.From.ID)
-	left := "🔴"
-	if miscSettings.RedirectLastFMToListenBrainz {
-		left = "🟢"
-	}
-	right := "🔴"
-	if miscSettings.RedirectLastFMToStatsFM {
-		right = "🟢"
-	}
-	markup := &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: left + " " + l("settings.redirect-lt-lb"), CallbackData: "StreamingConfig|redirect|lfm-lb"}},
-		{{Text: right + " " + l("settings.redirect-lt-sf"), CallbackData: "StreamingConfig|redirect|lfm-sf"}},
-		{{Text: l("buttons.back"), CallbackData: "StreamingConfig|"}},
-	}}
+	markup := streamingRedirectsMenu(l, miscSettings.RedirectLastFMToListenBrainz, miscSettings.RedirectLastFMToStatsFM)
 	text := "<b>" + l("settings.integrations") + "</b>\n\n" + l("settings.integrations-description")
 	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
 		ChatID:      telegoutil.ID(chat.ID),

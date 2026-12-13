@@ -1,7 +1,6 @@
 package pm_menu
 
 import (
-	"regexp"
 	"pymouse/pymouse/client"
 	"pymouse/pymouse/helpers/telegram"
 	"pymouse/pymouse/modules/pm_menu/about"
@@ -10,6 +9,7 @@ import (
 	"pymouse/pymouse/modules/pm_menu/privacy"
 	"pymouse/pymouse/modules/pm_menu/settings"
 	"pymouse/pymouse/modules/pm_menu/start"
+	"regexp"
 
 	th "github.com/mymmrac/telego/telegohandler"
 )
@@ -39,9 +39,9 @@ func LoadModule(bS *client.BotStruct) {
 	bS.Handler.Handle(start.StartBackCallback, th.CallbackDataMatches(regexp.MustCompile(`^StartBack$`)))
 	// Settings callbacks
 	bS.Handler.Handle(settings.SettingsMessage, telegram.Command("settings", bS.Client.Username()))
-	bS.Handler.Handle(settings.SettingsStyleCallback, th.CallbackDataPrefix("StreamingConfig|styles"))
-	bS.Handler.Handle(settings.SettingsRedirectsCallback, th.CallbackDataPrefix("StreamingConfig|redirect"))
-	bS.Handler.Handle(settings.SettingsStreamingCallback, th.CallbackDataPrefix("StreamingConfig|"))
-	bS.Handler.Handle(settings.SettingsAutoMediaCallback, th.CallbackDataPrefix("MediaConfig|"))
+	bS.Handler.Handle(settings.StreamingConfigButtonCallback, th.CallbackDataPrefix("StreamingConfig|"))
+	bS.Handler.Handle(settings.StreamingConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^StreamingConfigMenu$`)))
+	bS.Handler.Handle(settings.MediaConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^MediaConfigMenu$`)))
+	bS.Handler.Handle(settings.MediaConfigButtonCallback, th.CallbackDataPrefix("MediaConfig|"))
 	bS.Handler.Handle(settings.SettingsRootCallback, th.CallbackDataMatches(regexp.MustCompile(`^(?:settings\|root(?:-group)?|SettingsBack|SettingsGroupBack|SettingsUserBack)$`)))
 }
