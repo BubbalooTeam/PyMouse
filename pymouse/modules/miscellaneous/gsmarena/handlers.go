@@ -34,7 +34,11 @@ func DeviceSearch(ctx *th.Context, update telego.Update) error {
 		return nil
 	}
 
-	results := searchDevice(query).Results
+	searchResult := searchDevice(query)
+	if searchResult == nil {
+		return nil
+	}
+	results := searchResult.Results
 	totalResults := len(results)
 
 	switch totalResults {
@@ -52,6 +56,9 @@ func DeviceSearch(ctx *th.Context, update telego.Update) error {
 
 	case 1:
 		deviceSpecs := fetchDevice(results[0].ID)
+		if deviceSpecs == nil {
+			return nil
+		}
 		formattedMsg := formatGSMarenaMessage(deviceSpecs, l)
 
 		bot.SendMessage(ctx, &telego.SendMessageParams{
@@ -168,6 +175,9 @@ func DeviceSearchSelect(ctx *th.Context, update telego.Update) error {
 
 	searchCache.Delete(searchID)
 	deviceSpecs := fetchDevice(deviceID)
+	if deviceSpecs == nil {
+		return nil
+	}
 	formattedMsg := formatGSMarenaMessage(deviceSpecs, l)
 
 	msg := callback.Message

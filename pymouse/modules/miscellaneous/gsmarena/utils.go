@@ -3,6 +3,7 @@ package gsmarena
 import (
 	"fmt"
 	"io"
+	"net/url"
 	"pymouse/pymouse/helpers/rapidhttp"
 	"pymouse/pymouse/helpers/telegram"
 	"regexp"
@@ -63,9 +64,7 @@ type ParsedSpecs struct {
 
 var GSMArenaHeaders = map[string]string{
 	"accept-language": "en-US,en;q=0.9",
-	"cache-control":   "max-age=0",
-	"priority":        "u=0, i",
-	"user-agent":      "PyMouse GSMArena integration",
+	"user-agent":      "Dalvik/2.1.0 (Linux; U; Android 12; M2012K11AG Build/SQ1D.211205.017)",
 	"referer":         "https://www.gsmarena.com/",
 }
 
@@ -86,38 +85,40 @@ func getDataFromURL(urlExt string) (string, error) {
 			Headers: GSMArenaHeaders,
 		},
 	)
-
 	if err != nil {
-		return "", fmt.Errorf("[BadRequest]: Failed to complete the request in GSMArena: %v", err)
+		return "", fmt.Errorf("[BadRequest]: Failed to complete the request in GSMArena: %w", err)
 	}
-	if r.StatusCode != 200 {
-		switch r.StatusCode {
-		case 400:
-			return "", fmt.Errorf("[BadRequest]: Failed to connect to the GSMArena website: %d.", r.StatusCode)
-		case 404:
-			return "", fmt.Errorf("[BadRequest]: The GSMArena URL is invalid, please review it: %d.", r.StatusCode)
-		case 429:
-			return "", fmt.Errorf("[TooManyRequests]: Please wait while we automatically unlock PyMouse access. This process may take minutes, hours, days, or even weeks: %d.", r.StatusCode)
-		default:
-			return "", fmt.Errorf("[GSMarena]: An unknown error occurred while requesting on the GSMarena website.")
-		}
-
-	}
-
 	defer r.Body.Close()
-
 	bodyBytes, err := io.ReadAll(r.Body)
 	if err != nil {
-		return "", fmt.Errorf("[DecodeError]: Error in decode request body: %v", err)
+		return "", fmt.Errorf("[DecodeError]: Error reading GSMArena response: %w", err)
 	}
-	return string(bodyBytes), nil
+	if r.StatusCode != 200 {
+		body := strings.TrimSpace(string(bodyBytes))
+		if len(body) > 300 {
+			body = body[:300]
+		}
+		return "", fmt.Errorf("[GSMArena]: HTTP %d for %s: %s", r.StatusCode, urlExt, body)
+	}
+	body := string(bodyBytes)
+	if isTurnstilePage(body) {
+		return "", fmt.Errorf("[GSMArena]: the request was blocked by a Turnstile verification page")
+	}
+	return body, nil
+}
+
+func isTurnstilePage(body string) bool {
+	body = strings.ToLower(body)
+	return strings.Contains(body, "turnstile check") ||
+		strings.Contains(body, "challenges.cloudflare.com/turnstile") ||
+		strings.Contains(body, "turnstile-verify.php3")
 }
 
 func searchDevice(query string) *GSMArenaSearchResult {
 	var results []GSMArenaDeviceSearchResult
 
 	html, err := getDataFromURL(
-		fmt.Sprintf(GSMArenaSearchExtURL, strings.ReplaceAll(strings.TrimSpace(query), " ", "+")),
+		fmt.Sprintf(GSMArenaSearchExtURL, url.QueryEscape(strings.TrimSpace(query))),
 	)
 	if err != nil {
 		logrus.Error(err)

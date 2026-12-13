@@ -31,7 +31,7 @@ func streamingStylesMenu(l func(string) string, style string) *telego.InlineKeyb
 	for _, item := range styles {
 		text := item.name
 		if style == item.value {
-			text += " ✓"
+			text += "[✓] "
 		}
 		rows = append(rows, []telego.InlineKeyboardButton{{Text: text, CallbackData: "StreamingConfig|styles|" + item.value}})
 	}
@@ -40,16 +40,16 @@ func streamingStylesMenu(l func(string) string, style string) *telego.InlineKeyb
 }
 
 func streamingRedirectsMenu(l func(string) string, lastFMToListenBrainz, lastFMToStatsFM bool) *telego.InlineKeyboardMarkup {
-	left, right := "🔴", "🔴"
+	listenbrainz, stats_fm := "🔴", "🔴"
 	if lastFMToListenBrainz {
-		left = "🟢"
+		listenbrainz = "🟢"
 	}
 	if lastFMToStatsFM {
-		right = "🟢"
+		stats_fm = "🟢"
 	}
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: left + " " + l("settings.redirect-lt-lb"), CallbackData: "StreamingConfig|redirect|lfm-lb"}},
-		{{Text: right + " " + l("settings.redirect-lt-sf"), CallbackData: "StreamingConfig|redirect|lfm-sf"}},
+		{{Text: listenbrainz + " " + l("settings.redirect-lt-lb"), CallbackData: "StreamingConfig|redirect|lfm-lb"}},
+		{{Text: stats_fm + " " + l("settings.redirect-lt-sf"), CallbackData: "StreamingConfig|redirect|lfm-sf"}},
 		{{Text: l("buttons.back"), CallbackData: "SettingsMenu"}},
 	}}
 }
