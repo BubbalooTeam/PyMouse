@@ -93,7 +93,7 @@ func streamingMenu(l func(string) string) *telego.InlineKeyboardMarkup {
 	}}
 }
 
-func weatherMenu(l func(string) string, settings models.WeatherSettings, ownerID int64) *telego.InlineKeyboardMarkup {
+func weatherMenu(l func(string) string, settings models.WeatherSettings, ownerID int64, showCivilDefense bool) *telego.InlineKeyboardMarkup {
 	civilDefense := "❌️"
 	if settings.CivilDefense {
 		civilDefense = "✅️"
@@ -102,12 +102,16 @@ func weatherMenu(l func(string) string, settings models.WeatherSettings, ownerID
 	if settings.SaveLastLocation {
 		saveLocation = "✅️"
 	}
-	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-		{{Text: civilDefense + " " + l("settings.weather-civil-defense"), CallbackData: bindOwner("settings|weather|civil-defense", ownerID)}},
-		{{Text: saveLocation + " " + l("settings.weather-save-location"), CallbackData: bindOwner("settings|weather|save-location", ownerID)}},
-		{{Text: l("settings.weather-card-style") + ": " + weatherStyleName(l, settings.Style), CallbackData: bindOwner("settings|weather|style", ownerID)}},
-		{{Text: l("buttons.back"), CallbackData: bindOwner("settings|user", ownerID)}},
-	}}
+	rows := [][]telego.InlineKeyboardButton{}
+	if showCivilDefense {
+		rows = append(rows, []telego.InlineKeyboardButton{{Text: civilDefense + " " + l("settings.weather-civil-defense"), CallbackData: bindOwner("settings|weather|civil-defense", ownerID)}})
+	}
+	rows = append(rows,
+		[]telego.InlineKeyboardButton{{Text: saveLocation + " " + l("settings.weather-save-location"), CallbackData: bindOwner("settings|weather|save-location", ownerID)}},
+		[]telego.InlineKeyboardButton{{Text: l("settings.weather-card-style") + ": " + weatherStyleName(l, settings.Style), CallbackData: bindOwner("settings|weather|style", ownerID)}},
+		[]telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: bindOwner("settings|user", ownerID)}},
+	)
+	return &telego.InlineKeyboardMarkup{InlineKeyboard: rows}
 }
 
 func weatherStyleMenu(l func(string) string, settings models.WeatherSettings, ownerID int64) *telego.InlineKeyboardMarkup {

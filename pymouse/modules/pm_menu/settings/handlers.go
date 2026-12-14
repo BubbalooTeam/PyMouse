@@ -127,7 +127,7 @@ func SettingsCallback(ctx *telegohandler.Context, update telego.Update) error {
 		if len(parts) >= 3 && parts[2] == "style" {
 			text, markup = "<b>"+l("settings.weather-card-style")+"</b>\n\n"+l("settings.weather-style-description"), weatherStyleMenu(l, weatherSettings, cb.From.ID)
 		} else {
-			text, markup = "<b>"+l("settings.weather")+"</b>\n\n"+l("settings.weather-description"), weatherMenu(l, weatherSettings, cb.From.ID)
+			text, markup = "<b>"+l("settings.weather")+"</b>\n\n"+l("settings.weather-description"), weatherMenu(l, weatherSettings, cb.From.ID, chat.Type != telego.ChatTypePrivate && i18n.Language(chat) == "pt_br")
 		}
 	} else if len(parts) >= 2 && parts[1] == "group" {
 		text, markup = "<b>"+l("settings.group-settings")+"</b>\n\n"+l("settings.group-description"), groupMenu(l)

@@ -156,12 +156,14 @@ func WeatherExtendCallback(ctx *telegohandler.Context, update telego.Update) err
 		return err
 	}
 
-	_, err = ctx.Bot().SendPhoto(ctx, &telego.SendPhotoParams{
-		ChatID: telegoutil.ID(chat.ID),
-		Photo:  telegoutil.File(file),
-		ReplyParameters: &telego.ReplyParameters{
-			MessageID: cb.Message.GetMessageID(),
+	_, err = ctx.Bot().EditMessageMedia(ctx, &telego.EditMessageMediaParams{
+		ChatID:    telegoutil.ID(chat.ID),
+		MessageID: cb.Message.GetMessageID(),
+		Media: &telego.InputMediaPhoto{
+			Type:  "photo",
+			Media: telego.InputFile{File: file},
 		},
+		ReplyMarkup: &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{{{Text: l("weather.extend"), CallbackData: "weather|extend|" + parts[2]}}}},
 	})
 	return err
 }
