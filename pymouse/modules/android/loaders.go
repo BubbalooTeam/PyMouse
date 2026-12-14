@@ -14,6 +14,11 @@ import (
 )
 
 func LoadModule(bS *client.BotStruct) {
+	middlewares.Control.RegisterModule("android", "Android", true)
+	for _, command := range []string{"variants", "whatis", "magisk", "los", "lineageos", "twrp"} {
+		middlewares.Control.RegisterCommand("android", command, "/"+command, true)
+	}
+
 	middlewares.Help.RegisterHelp("Android", middlewares.Help.WithSubmodules("LineageOS", "Magisk", "TWRP", "Variants"))
 
 	// WhatIs Handlers

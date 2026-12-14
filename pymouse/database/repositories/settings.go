@@ -122,6 +122,35 @@ func GetChatSettings(chatID int64) models.ChatSettings {
 	return chat.Settings
 }
 
+func IsBotFeatureEnabled(chatID int64, module, feature string, moduleDefault, featureDefault bool) bool {
+	settings := GetChatSettings(chatID)
+	if enabled, ok := settings.BotFeatures[module]; ok && !enabled {
+		return false
+	} else if !ok && !moduleDefault {
+		return false
+	}
+	if feature == "" {
+		return true
+	}
+	if enabled, ok := settings.BotFeatures[module+"."+feature]; ok {
+		return enabled
+	}
+	return featureDefault
+}
+
+func ToggleBotFeature(chatID int64, key string, defaultEnabled bool) {
+	settings := GetChatSettings(chatID)
+	if settings.BotFeatures == nil {
+		settings.BotFeatures = map[string]bool{}
+	}
+	current, configured := settings.BotFeatures[key]
+	if !configured {
+		current = defaultEnabled
+	}
+	settings.BotFeatures[key] = !current
+	database.NewMongoCollection("chats").UpdateOne(bson.M{"chat_id": chatID}, bson.M{"settings.bot-features": settings.BotFeatures})
+}
+
 func ToggleRedirectLastFMToListenBrainz(userID int64) models.MiscSettings {
 	settings := GetMiscSettings(userID)
 	settings.RedirectLastFMToListenBrainz = !settings.RedirectLastFMToListenBrainz

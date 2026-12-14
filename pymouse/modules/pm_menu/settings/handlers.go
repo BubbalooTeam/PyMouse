@@ -116,6 +116,104 @@ func MediaConfigButtonCallback(ctx *telegohandler.Context, update telego.Update)
 	return renderMediaConfig(ctx, update, true)
 }
 
+// DisableAbleMenu displays the module list and the individual features registered
+// by each module Loader. Callback path: DisableAbleMenu$<module>[.<feature>].
+func DisableAbleMenu(ctx *telegohandler.Context, update telego.Update) error {
+	cb := update.CallbackQuery
+	if cb == nil || cb.Message == nil {
+		return nil
+	}
+	chat := cb.Message.GetChat()
+	l := i18n.Locale(chat)
+	if chat.Type == telego.ChatTypePrivate || !admin.CheckAdmin(ctx, update, ctx.Bot(), admin.PermChangeInfo, l, false) {
+		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: l("settings.admin-only"), ShowAlert: true})
+	}
+
+	path := strings.TrimPrefix(cb.Data, "DisableAbleMenu$")
+	chatSettings := repositories.GetChatSettings(chat.ID)
+	registered := middlewares.Control.GetRegistered()
+	var rows [][]telego.InlineKeyboardButton
+	text := "<b>" + l("settings.disable-enable") + "</b>\n\n" + l("settings.disable-enable-description")
+
+	if path == "" {
+		for _, module := range registered {
+			enabled, configured := chatSettings.BotFeatures[module.Key]
+			if !configured {
+				enabled = module.DefaultEnabled
+			}
+			icon := "✅️"
+			if !enabled {
+				icon = "❌️"
+			}
+			rows = append(rows, []telego.InlineKeyboardButton{{Text: module.Name, CallbackData: "DisableAbleMenu$" + module.Key}, {Text: icon, CallbackData: "DisableAbleMenu$toggle." + module.Key}})
+		}
+	} else if strings.HasPrefix(path, "toggle.") {
+		key := strings.TrimPrefix(path, "toggle.")
+		defaultEnabled := true
+		for _, module := range registered {
+			if module.Key == key {
+				defaultEnabled = module.DefaultEnabled
+				break
+			}
+		}
+		repositories.ToggleBotFeature(chat.ID, key, defaultEnabled)
+		path = ""
+		for _, module := range registered {
+			enabled, configured := repositories.GetChatSettings(chat.ID).BotFeatures[module.Key]
+			if !configured {
+				enabled = module.DefaultEnabled
+			}
+			icon := "✅️"
+			if !enabled {
+				icon = "❌️"
+			}
+			rows = append(rows, []telego.InlineKeyboardButton{{Text: module.Name, CallbackData: "DisableAbleMenu$" + module.Key}, {Text: icon, CallbackData: "DisableAbleMenu$toggle." + module.Key}})
+		}
+	} else {
+		parts := strings.SplitN(path, ".", 2)
+		var selected *middlewares.ControlEntry
+		for i := range registered {
+			if registered[i].Key == parts[0] {
+				selected = &registered[i]
+				break
+			}
+		}
+		if selected == nil {
+			return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: l("settings.disable-enable-not-found"), ShowAlert: true})
+		}
+		if len(parts) == 2 {
+			featureKey := parts[1]
+			featureDefault := true
+			for _, feature := range selected.Features {
+				if feature.Key == featureKey {
+					featureDefault = feature.DefaultEnabled
+					break
+				}
+			}
+			repositories.ToggleBotFeature(chat.ID, selected.Key+"."+featureKey, featureDefault)
+		}
+		for _, feature := range selected.Features {
+			enabled := middlewares.Control.IsEnabled(chat.ID, selected.Key, feature.Key)
+			icon := "✅️"
+			if !enabled {
+				icon = "❌️"
+			}
+			callback := "DisableAbleMenu$" + selected.Key + "." + feature.Key
+			rows = append(rows, []telego.InlineKeyboardButton{{Text: feature.Name, CallbackData: "DisableAbleMenu$" + selected.Key}, {Text: icon, CallbackData: callback}})
+		}
+		text = "<b>" + selected.Name + "</b>\n\n" + l("settings.disable-enable-description")
+		rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "DisableAbleMenu$"}})
+	}
+	if path == "" {
+		rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "SettingsMenu"}})
+	}
+	_, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: cb.Message.GetMessageID(), Text: text, ReplyMarkup: &telego.InlineKeyboardMarkup{InlineKeyboard: rows}, ParseMode: "HTML"})
+	if err != nil && !strings.Contains(err.Error(), "message is not modified") {
+		return err
+	}
+	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
+}
+
 func renderMediaConfig(ctx *telegohandler.Context, update telego.Update, handleAction bool) error {
 	cb := update.CallbackQuery
 	if cb == nil || cb.Message == nil {

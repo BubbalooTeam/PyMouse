@@ -60,6 +60,7 @@ func main() {
 		logrus.Fatalf("Error in Create NewBotHandler: %v", err)
 	}
 	logrus.Info("Bot Handler Created, Registering Handlers...")
+	botHandler.Use(middlewares.Control.Handler)
 
 	middlewares.NewHelp()
 	handlerClass := client.NewHandler(botClient, botHandler)

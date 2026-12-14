@@ -43,5 +43,6 @@ func LoadModule(bS *client.BotStruct) {
 	bS.Handler.Handle(settings.StreamingConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^StreamingConfigMenu$`)))
 	bS.Handler.Handle(settings.MediaConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^MediaConfigMenu$`)))
 	bS.Handler.Handle(settings.MediaConfigButtonCallback, th.CallbackDataMatches(regexp.MustCompile(`^MediaConfig\|(.*)$`)))
+	bS.Handler.Handle(settings.DisableAbleMenu, th.CallbackDataMatches(regexp.MustCompile(`^DisableAbleMenu\$.*$`)))
 	bS.Handler.Handle(settings.SettingsRootCallback, th.CallbackDataMatches(regexp.MustCompile(`^SettingsMenu$`)))
 }

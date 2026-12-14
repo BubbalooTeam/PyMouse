@@ -9,6 +9,7 @@ func menu(l func(string) string, showGroup bool) *telego.InlineKeyboardMarkup {
 		return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
 			{{Text: l("buttons.change-language"), CallbackData: "LangMenu|SettingsMenu|LangMenu"}},
 			{{Text: l("buttons.auto-media"), CallbackData: "MediaConfigMenu"}},
+			{{Text: l("settings.disable-enable"), CallbackData: "DisableAbleMenu$"}},
 		}}
 	}
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{{

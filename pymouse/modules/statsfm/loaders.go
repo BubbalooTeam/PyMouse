@@ -15,6 +15,10 @@ import (
 // unauthenticated, undocumented-but-public API reverse-engineered from their
 // own web app, so this module is always on.
 func LoadModule(bS *client.BotStruct) {
+	middlewares.Control.RegisterModule("statsfm", "Stats.fm", true)
+	for _, command := range []string{"sf", "statsfm", "sftop"} {
+		middlewares.Control.RegisterCommand("statsfm", command, "/"+command, true)
+	}
 	middlewares.Help.RegisterHelp("statsfm")
 	bS.Handler.Handle(sf.NowPlaying,
 		telegohandler.Or(
