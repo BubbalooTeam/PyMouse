@@ -73,16 +73,16 @@ func (m *ControlMiddleware) RegisterModule(module, name string, defaultEnabled b
 	m.entries[key] = entry
 	m.mu.Unlock()
 	for _, option := range options {
-		if submodules, ok := option.(controlSubmodulesOption); ok {
-			for _, item := range submodules.items {
-				m.registerOption(module, "", item)
-			}
-		}
+		m.registerOption(module, "", option)
 	}
 }
 
 func (m *ControlMiddleware) registerOption(module, parent string, option any) {
 	switch item := option.(type) {
+	case controlSubmodulesOption:
+		for _, child := range item.items {
+			m.registerOption(module, parent, child)
+		}
 	case string:
 		m.registerUnder(module, parent, item, item, "submodule", true)
 	case controlSubmoduleOption:

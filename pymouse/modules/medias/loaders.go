@@ -12,22 +12,23 @@ import (
 )
 
 func LoadModule(bS *client.BotStruct) {
-	middlewares.Control.RegisterModule("medias", "Medias", true, middlewares.Control.WithSubmodules("YouTube", "TikTok"))
-	middlewares.Control.RegisterSubmoduleCommand("medias", "YouTube", "ytdl", "/ytdl", true)
-	middlewares.Control.RegisterSubmoduleCommand("medias", "TikTok", "tiktok", "/tiktok", true)
+	middlewares.Control.RegisterModule("medias", "Medias", true, middlewares.Control.WithSubmodules(
+		middlewares.Control.Submodule("YouTube", middlewares.Control.WithCommands("ytdl")),
+		middlewares.Control.Submodule("TikTok", middlewares.Control.WithCommands("tiktok")),
+	))
 	middlewares.Media.Register("tiktok", "TikTok", true)
 	middlewares.Help.RegisterHelp("Medias", middlewares.Help.WithSubmodules("YouTube", "TikTok"))
 
 	bS.Handler.Handle(youtube.YouTubeDLHandler,
 		telegohandler.And(
 			telegram.Command("ytdl", bS.Client.Username()),
-			telegram.DisableAbleHandle("medias", "youtube"),
+			telegram.DisableAbleHandle("medias", "youtube.ytdl"),
 		),
 	)
 	bS.Handler.Handle(tiktok.TikTokDLHandler,
 		telegohandler.Or(
 			telegohandler.And(
-				telegram.DisableAbleHandle("medias", "tiktok"),
+				telegram.DisableAbleHandle("medias", "tiktok.tiktok"),
 				telegram.Command("tiktok", bS.Client.Username()),
 			),
 			telegohandler.And(
@@ -37,7 +38,7 @@ func LoadModule(bS *client.BotStruct) {
 		),
 	)
 	bS.Handler.Handle(youtube.YouTubeScrollCallbackHandler,
-		telegohandler.And(telegohandler.CallbackDataMatches(regexp.MustCompile(`YouTubeScroll\|(.*)$`)), telegram.DisableAbleHandle("medias", "youtube")))
+		telegohandler.And(telegohandler.CallbackDataMatches(regexp.MustCompile(`YouTubeScroll\|(.*)$`)), telegram.DisableAbleHandle("medias", "youtube.ytdl")))
 	bS.Handler.Handle(youtube.YouTubeACallHandler,
-		telegohandler.And(telegohandler.CallbackDataMatches(regexp.MustCompile(`yt\|(.*)$`)), telegram.DisableAbleHandle("medias", "youtube")))
+		telegohandler.And(telegohandler.CallbackDataMatches(regexp.MustCompile(`yt\|(.*)$`)), telegram.DisableAbleHandle("medias", "youtube.ytdl")))
 }

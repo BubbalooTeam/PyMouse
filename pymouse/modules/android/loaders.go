@@ -14,17 +14,15 @@ import (
 )
 
 func LoadModule(bS *client.BotStruct) {
-	middlewares.Control.RegisterModule("android", "Android", true)
-	for _, submodule := range []string{"LineageOS", "Magisk", "TWRP", "Variants"} {
-		middlewares.Control.RegisterSubmodule("android", submodule, submodule, true)
-	}
-	for _, command := range []string{"los", "lineageos"} {
-		middlewares.Control.RegisterSubmoduleCommand("android", "LineageOS", command, "/"+command, true)
-	}
-	middlewares.Control.RegisterSubmoduleCommand("android", "Magisk", "magisk", "/magisk", true)
-	middlewares.Control.RegisterSubmoduleCommand("android", "TWRP", "twrp", "/twrp", true)
-	middlewares.Control.RegisterSubmoduleCommand("android", "Variants", "variants", "/variants", true)
-	middlewares.Control.RegisterCommand("android", "whatis", "/whatis", true)
+	middlewares.Control.RegisterModule("android", "Android", true,
+		middlewares.Control.WithSubmodules(
+			middlewares.Control.Submodule("LineageOS", middlewares.Control.WithCommands("los", "lineageos")),
+			middlewares.Control.Submodule("Magisk", middlewares.Control.WithCommands("magisk")),
+			middlewares.Control.Submodule("TWRP", middlewares.Control.WithCommands("twrp")),
+			middlewares.Control.Submodule("Variants", middlewares.Control.WithCommands("variants")),
+		),
+		middlewares.Control.WithCommands("whatis"),
+	)
 
 	middlewares.Help.RegisterHelp("Android", middlewares.Help.WithSubmodules("LineageOS", "Magisk", "TWRP", "Variants"))
 

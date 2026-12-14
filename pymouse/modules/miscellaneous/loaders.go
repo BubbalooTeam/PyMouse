@@ -14,14 +14,14 @@ import (
 )
 
 func LoadModule(bS *client.BotStruct) {
-	middlewares.Control.RegisterModule("miscellaneous", "Miscellaneous", true)
-	for _, submodule := range []string{"GSMArena", "Translator", "Upload", "Weather"} {
-		middlewares.Control.RegisterSubmodule("miscellaneous", submodule, submodule, true)
-	}
-	middlewares.Control.RegisterSubmoduleCommand("miscellaneous", "GSMArena", "d", "/d", true)
-	middlewares.Control.RegisterSubmoduleCommand("miscellaneous", "Translator", "tr", "/tr", true)
-	middlewares.Control.RegisterSubmoduleCommand("miscellaneous", "Upload", "upload", "/upload", true)
-	middlewares.Control.RegisterSubmoduleCommand("miscellaneous", "Weather", "weather", "/weather", true)
+	middlewares.Control.RegisterModule("miscellaneous", "Miscellaneous", true,
+		middlewares.Control.WithSubmodules(
+			middlewares.Control.Submodule("GSMArena", middlewares.Control.WithCommands("d")),
+			middlewares.Control.Submodule("Translator", middlewares.Control.WithCommands("tr")),
+			middlewares.Control.Submodule("Upload", middlewares.Control.WithCommands("upload")),
+			middlewares.Control.Submodule("Weather", middlewares.Control.WithCommands("weather")),
+		),
+	)
 	middlewares.Help.RegisterHelp("Miscellaneous", middlewares.Help.WithSubmodules("GSMArena", "Translator", "Upload", "Weather"))
 	// GSMArena Handlers
 	bS.Handler.Handle(gsmarena.DeviceSearch, th.And(telegram.Command("d", bS.Client.Username()), telegram.DisableAbleHandle("miscellaneous", "gsmarena.d")))
