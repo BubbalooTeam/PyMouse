@@ -99,7 +99,7 @@ func (m *ControlMiddleware) registerOption(module, parent string, option any) {
 			if item.kind == "command" {
 				command := strings.TrimPrefix(strings.TrimSpace(name), "/")
 				command = strings.ToLower(strings.SplitN(command, "@", 2)[0])
-				m.registerUnder(module, parent, command, "/"+command, "command", true)
+				m.registerUnder(module, parent, "/"+command, "/"+command, "command", true)
 			} else {
 				m.registerUnder(module, parent, name, name, "resource", true)
 			}
@@ -126,7 +126,7 @@ func (m *ControlMiddleware) RegisterSubmodulePath(module, parentPath, submodule,
 func (m *ControlMiddleware) RegisterCommand(module, command, name string, defaultEnabled bool) {
 	command = strings.TrimPrefix(strings.TrimSpace(command), "/")
 	command = strings.ToLower(strings.SplitN(command, "@", 2)[0])
-	m.register(module, command, name, "command", defaultEnabled)
+	m.register(module, "/"+command, name, "command", defaultEnabled)
 }
 
 // RegisterSubmoduleCommand registers a command under a parent path at any
@@ -134,7 +134,7 @@ func (m *ControlMiddleware) RegisterCommand(module, command, name string, defaul
 func (m *ControlMiddleware) RegisterSubmoduleCommand(module, submodule, command, name string, defaultEnabled bool) {
 	command = strings.TrimPrefix(strings.TrimSpace(command), "/")
 	command = strings.ToLower(strings.SplitN(command, "@", 2)[0])
-	m.registerUnder(module, submodule, command, name, "command", defaultEnabled)
+	m.registerUnder(module, submodule, "/"+command, name, "command", defaultEnabled)
 }
 
 // RegisterSubmoduleResource registers a resource under a parent path at any
@@ -230,6 +230,7 @@ func (m *ControlMiddleware) Handler(ctx *telegohandler.Context, update telego.Up
 				if i := strings.LastIndex(candidateCommand, "."); i >= 0 {
 					candidateCommand = candidateCommand[i+1:]
 				}
+				candidateCommand = strings.TrimPrefix(candidateCommand, "/")
 				if candidate.Kind == "command" && candidateCommand == command && !m.IsEnabled(msg.Chat.ID, entry.Key, candidate.Key) {
 					return nil
 				}
@@ -244,9 +245,16 @@ func (m *ControlMiddleware) IsEnabled(chatID int64, module, feature string) bool
 	moduleKey := Slug(module)
 	moduleDefault := true
 	featureKey := Slug(feature)
-	for _, entry := range m.GetRegistered() {
+	registered := m.GetRegistered()
+	for _, entry := range registered {
 		if entry.Key == moduleKey {
 			moduleDefault = entry.DefaultEnabled
+			for _, item := range entry.Features {
+				if item.Kind == "command" && commandPathWithoutSlash(item.Key) == featureKey {
+					featureKey = item.Key
+					break
+				}
+			}
 			break
 		}
 	}
@@ -260,7 +268,7 @@ func (m *ControlMiddleware) IsEnabled(chatID int64, module, feature string) bool
 	for i := range parts {
 		key := strings.Join(parts[:i+1], ".")
 		defaultEnabled := true
-		for _, entry := range m.GetRegistered() {
+		for _, entry := range registered {
 			if entry.Key != moduleKey {
 				continue
 			}
@@ -277,4 +285,12 @@ func (m *ControlMiddleware) IsEnabled(chatID int64, module, feature string) bool
 		}
 	}
 	return true
+}
+
+func commandPathWithoutSlash(path string) string {
+	lastDot := strings.LastIndex(path, ".")
+	if lastDot < 0 {
+		return strings.TrimPrefix(path, "/")
+	}
+	return path[:lastDot+1] + strings.TrimPrefix(path[lastDot+1:], "/")
 }

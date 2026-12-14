@@ -3,6 +3,7 @@ package repositories
 import (
 	"pymouse/pymouse/database"
 	"pymouse/pymouse/database/models"
+	"strings"
 
 	"go.mongodb.org/mongo-driver/bson"
 )
@@ -123,32 +124,131 @@ func GetChatSettings(chatID int64) models.ChatSettings {
 }
 
 func IsBotFeatureEnabled(chatID int64, module, feature string, moduleDefault, featureDefault bool) bool {
-	settings := GetChatSettings(chatID)
-	if enabled, ok := settings.BotFeatures[module]; ok && !enabled {
-		return false
-	} else if !ok && !moduleDefault {
+	if !GetBotFeatureEnabled(chatID, module, moduleDefault) {
 		return false
 	}
 	if feature == "" {
 		return true
 	}
-	if enabled, ok := settings.BotFeatures[module+"."+feature]; ok {
-		return enabled
+	parts := strings.Split(feature, ".")
+	for i := range parts {
+		defaultEnabled := true
+		if i == len(parts)-1 {
+			defaultEnabled = featureDefault
+		}
+		if !GetBotFeatureEnabled(chatID, module+"."+strings.Join(parts[:i+1], "."), defaultEnabled) {
+			return false
+		}
 	}
-	return featureDefault
+	return true
 }
 
-func ToggleBotFeature(chatID int64, key string, defaultEnabled bool) {
+func GetBotFeatureEnabled(chatID int64, key string, defaultEnabled bool) bool {
+	settings := GetChatSettings(chatID)
+	if value, ok := botFeatureValue(settings.BotFeatures, strings.Split(key, ".")); ok {
+		if enabled, isBool := value.(bool); isBool {
+			return enabled
+		}
+		if object, isObject := botFeatureObject(value); isObject {
+			if enabled, isBool := object["enabled"].(bool); isBool {
+				return enabled
+			}
+			return defaultEnabled
+		}
+	}
+	if value, ok := settings.BotFeatures[key].(bool); ok {
+		return value
+	}
+	if legacyKey := legacyBotFeatureKey(key); legacyKey != key {
+		if value, ok := settings.BotFeatures[legacyKey].(bool); ok {
+			return value
+		}
+	}
+	return defaultEnabled
+}
+
+func ToggleBotFeature(chatID int64, key string, defaultEnabled bool, group ...bool) {
+	if key == "" {
+		return
+	}
 	settings := GetChatSettings(chatID)
 	if settings.BotFeatures == nil {
-		settings.BotFeatures = map[string]bool{}
+		settings.BotFeatures = map[string]any{}
 	}
-	current, configured := settings.BotFeatures[key]
-	if !configured {
-		current = defaultEnabled
+	isGroup := !strings.HasPrefix(key[strings.LastIndex(key, ".")+1:], "/")
+	if len(group) > 0 {
+		isGroup = group[0]
 	}
-	settings.BotFeatures[key] = !current
+	current := GetBotFeatureEnabled(chatID, key, defaultEnabled)
+	parts := strings.Split(key, ".")
+	parent := settings.BotFeatures
+	for _, part := range parts[:len(parts)-1] {
+		parent = ensureBotFeatureObject(parent, part)
+	}
+	last := parts[len(parts)-1]
+	if isGroup {
+		object := ensureBotFeatureObject(parent, last)
+		object["enabled"] = !current
+	} else {
+		parent[last] = !current
+	}
+	if legacyKey := legacyBotFeatureKey(key); legacyKey != key {
+		delete(settings.BotFeatures, legacyKey)
+	}
 	database.NewMongoCollection("chats").UpdateOne(bson.M{"chat_id": chatID}, bson.M{"settings.bot-features": settings.BotFeatures})
+}
+
+func botFeatureValue(features map[string]any, path []string) (any, bool) {
+	var value any = features
+	for _, part := range path {
+		object, ok := botFeatureObject(value)
+		if !ok {
+			return nil, false
+		}
+		value, ok = object[part]
+		if !ok {
+			return nil, false
+		}
+	}
+	return value, true
+}
+
+func botFeatureObject(value any) (map[string]any, bool) {
+	switch object := value.(type) {
+	case map[string]any:
+		return object, true
+	case bson.M:
+		return map[string]any(object), true
+	case bson.D:
+		result := make(map[string]any, len(object))
+		for _, element := range object {
+			result[element.Key] = element.Value
+		}
+		return result, true
+	default:
+		return nil, false
+	}
+}
+
+func ensureBotFeatureObject(parent map[string]any, key string) map[string]any {
+	if object, ok := botFeatureObject(parent[key]); ok {
+		parent[key] = object
+		return object
+	}
+	object := map[string]any{}
+	if enabled, ok := parent[key].(bool); ok {
+		object["enabled"] = enabled
+	}
+	parent[key] = object
+	return object
+}
+
+func legacyBotFeatureKey(key string) string {
+	lastDot := strings.LastIndex(key, ".")
+	if lastDot < 0 {
+		return strings.TrimPrefix(key, "/")
+	}
+	return key[:lastDot+1] + strings.TrimPrefix(key[lastDot+1:], "/")
 }
 
 func ToggleRedirectLastFMToListenBrainz(userID int64) models.MiscSettings {
