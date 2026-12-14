@@ -148,7 +148,12 @@ func DisableAbleMenu(ctx *telegohandler.Context, update telego.Update) error {
 						if feature.Key == parts[1] {
 							repositories.ToggleBotFeature(chat.ID, key, feature.DefaultEnabled)
 							if feature.Kind == "submodule" {
-								parent = feature.Key
+								for _, child := range module.Features {
+									if child.ParentKey == feature.Key {
+										parent = feature.Key
+										break
+									}
+								}
 							} else {
 								parent = feature.ParentKey
 							}
@@ -251,7 +256,18 @@ func disableableFeatureRows(module middlewares.ControlEntry, parent string, chat
 		}
 		callback := "DisableAbleMenu$" + module.Key
 		if feature.Kind == "submodule" {
-			callback += "." + feature.Key
+			hasChildren := false
+			for _, child := range module.Features {
+				if child.ParentKey == feature.Key {
+					hasChildren = true
+					break
+				}
+			}
+			if hasChildren {
+				callback += "." + feature.Key
+			} else {
+				callback = "DisableAbleMenu$toggle." + module.Key + "." + feature.Key
+			}
 		}
 		rows = append(rows, []telego.InlineKeyboardButton{{Text: feature.Name, CallbackData: callback}, {Text: icon, CallbackData: "DisableAbleMenu$toggle." + module.Key + "." + feature.Key}})
 	}

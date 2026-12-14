@@ -29,16 +29,31 @@ type ControlMiddleware struct {
 
 var Control = &ControlMiddleware{entries: map[string]ControlEntry{}}
 
-func (m *ControlMiddleware) RegisterModule(module, name string, defaultEnabled bool) {
+type controlSubmodulesOption struct {
+	items []string
+}
+
+func (m *ControlMiddleware) WithSubmodules(items ...string) controlSubmodulesOption {
+	return controlSubmodulesOption{items: items}
+}
+
+func (m *ControlMiddleware) RegisterModule(module, name string, defaultEnabled bool, options ...any) {
 	key := Slug(module)
 	if key == "" {
 		return
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	entry := m.entries[key]
 	entry.Key, entry.Name, entry.DefaultEnabled = key, name, defaultEnabled
 	m.entries[key] = entry
+	m.mu.Unlock()
+	for _, option := range options {
+		if submodules, ok := option.(controlSubmodulesOption); ok {
+			for _, submodule := range submodules.items {
+				m.RegisterSubmodule(module, submodule, submodule, true)
+			}
+		}
+	}
 }
 
 func (m *ControlMiddleware) RegisterFeature(module, feature, name string) {
@@ -61,6 +76,10 @@ func (m *ControlMiddleware) RegisterSubmoduleCommand(module, submodule, command,
 	command = strings.TrimPrefix(strings.TrimSpace(command), "/")
 	command = strings.ToLower(strings.SplitN(command, "@", 2)[0])
 	m.registerUnder(module, submodule, command, name, "command", defaultEnabled)
+}
+
+func (m *ControlMiddleware) RegisterSubmoduleResource(module, submodule, resource, name string, defaultEnabled bool) {
+	m.registerUnder(module, submodule, resource, name, "resource", defaultEnabled)
 }
 
 func (m *ControlMiddleware) RegisterResource(module, resource, name string, defaultEnabled bool) {
