@@ -224,8 +224,10 @@ func UpdateDeviceCatalogBatch() error {
 	} else if startingProgress.Mode == "backfill" {
 		if batchErr == nil {
 			maxPages := progress.MaxPages
+			cycleNewDevices := progress.CycleNewDevices
 			progress = nextProgress
 			progress.MaxPages = maxPages
+			progress.CycleNewDevices = cycleNewDevices
 			progress.CompletedPages = nil
 			if progress.Mode == "refresh" {
 				logCatalogCycleComplete(progress.CycleNewDevices)
