@@ -136,38 +136,53 @@ func DisableAbleMenu(ctx *telegohandler.Context, update telego.Update) error {
 	text := "<b>" + l("settings.disable-enable") + "</b>\n\n" + l("settings.disable-enable-description")
 
 	if path == "" {
-		for _, module := range registered {
-			enabled, configured := chatSettings.BotFeatures[module.Key]
-			if !configured {
-				enabled = module.DefaultEnabled
-			}
-			icon := "✅️"
-			if !enabled {
-				icon = "❌️"
-			}
-			rows = append(rows, []telego.InlineKeyboardButton{{Text: module.Name, CallbackData: "DisableAbleMenu$" + module.Key}, {Text: icon, CallbackData: "DisableAbleMenu$toggle." + module.Key}})
-		}
+		rows = disableableModuleRows(registered, chatSettings.BotFeatures)
 	} else if strings.HasPrefix(path, "toggle.") {
 		key := strings.TrimPrefix(path, "toggle.")
-		defaultEnabled := true
-		for _, module := range registered {
-			if module.Key == key {
-				defaultEnabled = module.DefaultEnabled
-				break
+		parent := ""
+		if strings.Contains(key, ".") {
+			parts := strings.SplitN(key, ".", 2)
+			for _, module := range registered {
+				if module.Key == parts[0] {
+					for _, feature := range module.Features {
+						if feature.Key == parts[1] {
+							repositories.ToggleBotFeature(chat.ID, key, feature.DefaultEnabled)
+							if feature.Kind == "submodule" {
+								parent = feature.Key
+							} else {
+								parent = feature.ParentKey
+							}
+							break
+						}
+					}
+					break
+				}
+			}
+		} else {
+			for _, module := range registered {
+				if module.Key == key {
+					repositories.ToggleBotFeature(chat.ID, key, module.DefaultEnabled)
+					break
+				}
 			}
 		}
-		repositories.ToggleBotFeature(chat.ID, key, defaultEnabled)
-		path = ""
-		for _, module := range registered {
-			enabled, configured := repositories.GetChatSettings(chat.ID).BotFeatures[module.Key]
-			if !configured {
-				enabled = module.DefaultEnabled
+		if !strings.Contains(key, ".") {
+			rows = disableableModuleRows(registered, repositories.GetChatSettings(chat.ID).BotFeatures)
+			rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "SettingsMenu"}})
+		} else {
+			parts := strings.SplitN(key, ".", 2)
+			for _, module := range registered {
+				if module.Key == parts[0] {
+					rows = disableableFeatureRows(module, parent, chat.ID)
+					text = "<b>" + module.Name + "</b>\n\n" + l("settings.disable-enable-description")
+					back := "DisableAbleMenu$" + module.Key
+					if parent == "" {
+						back = "DisableAbleMenu$"
+					}
+					rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: back}})
+					break
+				}
 			}
-			icon := "✅️"
-			if !enabled {
-				icon = "❌️"
-			}
-			rows = append(rows, []telego.InlineKeyboardButton{{Text: module.Name, CallbackData: "DisableAbleMenu$" + module.Key}, {Text: icon, CallbackData: "DisableAbleMenu$toggle." + module.Key}})
 		}
 	} else {
 		parts := strings.SplitN(path, ".", 2)
@@ -181,28 +196,17 @@ func DisableAbleMenu(ctx *telegohandler.Context, update telego.Update) error {
 		if selected == nil {
 			return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: l("settings.disable-enable-not-found"), ShowAlert: true})
 		}
+		parent := ""
 		if len(parts) == 2 {
-			featureKey := parts[1]
-			featureDefault := true
-			for _, feature := range selected.Features {
-				if feature.Key == featureKey {
-					featureDefault = feature.DefaultEnabled
-					break
-				}
-			}
-			repositories.ToggleBotFeature(chat.ID, selected.Key+"."+featureKey, featureDefault)
+			parent = parts[1]
 		}
-		for _, feature := range selected.Features {
-			enabled := middlewares.Control.IsEnabled(chat.ID, selected.Key, feature.Key)
-			icon := "✅️"
-			if !enabled {
-				icon = "❌️"
-			}
-			callback := "DisableAbleMenu$" + selected.Key + "." + feature.Key
-			rows = append(rows, []telego.InlineKeyboardButton{{Text: feature.Name, CallbackData: "DisableAbleMenu$" + selected.Key}, {Text: icon, CallbackData: callback}})
-		}
+		rows = disableableFeatureRows(*selected, parent, chat.ID)
 		text = "<b>" + selected.Name + "</b>\n\n" + l("settings.disable-enable-description")
-		rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "DisableAbleMenu$"}})
+		back := "DisableAbleMenu$"
+		if parent != "" {
+			back = "DisableAbleMenu$" + selected.Key
+		}
+		rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: back}})
 	}
 	if path == "" {
 		rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: "SettingsMenu"}})
@@ -212,6 +216,46 @@ func DisableAbleMenu(ctx *telegohandler.Context, update telego.Update) error {
 		return err
 	}
 	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
+}
+
+func disableableModuleRows(registered []middlewares.ControlEntry, states map[string]bool) [][]telego.InlineKeyboardButton {
+	var rows [][]telego.InlineKeyboardButton
+	for _, module := range registered {
+		enabled, configured := states[module.Key]
+		if !configured {
+			enabled = module.DefaultEnabled
+		}
+		icon := "✅️"
+		if !enabled {
+			icon = "❌️"
+		}
+		rows = append(rows, []telego.InlineKeyboardButton{{Text: module.Name, CallbackData: "DisableAbleMenu$" + module.Key}, {Text: icon, CallbackData: "DisableAbleMenu$toggle." + module.Key}})
+	}
+	return rows
+}
+
+func disableableFeatureRows(module middlewares.ControlEntry, parent string, chatID int64) [][]telego.InlineKeyboardButton {
+	var rows [][]telego.InlineKeyboardButton
+	states := repositories.GetChatSettings(chatID).BotFeatures
+	for _, feature := range module.Features {
+		if feature.ParentKey != parent {
+			continue
+		}
+		enabled, configured := states[module.Key+"."+feature.Key]
+		if !configured {
+			enabled = feature.DefaultEnabled
+		}
+		icon := "✅️"
+		if !enabled {
+			icon = "❌️"
+		}
+		callback := "DisableAbleMenu$" + module.Key
+		if feature.Kind == "submodule" {
+			callback += "." + feature.Key
+		}
+		rows = append(rows, []telego.InlineKeyboardButton{{Text: feature.Name, CallbackData: callback}, {Text: icon, CallbackData: "DisableAbleMenu$toggle." + module.Key + "." + feature.Key}})
+	}
+	return rows
 }
 
 func renderMediaConfig(ctx *telegohandler.Context, update telego.Update, handleAction bool) error {

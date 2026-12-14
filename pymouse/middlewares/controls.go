@@ -19,6 +19,7 @@ type ControlEntry struct {
 type ControlFeature struct {
 	Key, Name      string
 	Kind           string
+	ParentKey      string
 	DefaultEnabled bool
 }
 type ControlMiddleware struct {
@@ -44,10 +45,22 @@ func (m *ControlMiddleware) RegisterFeature(module, feature, name string) {
 	m.register(module, feature, name, "resource", true)
 }
 
+// RegisterSubmodule adds a disableable child group to a module. Commands and
+// resources registered under it inherit the submodule's enabled state.
+func (m *ControlMiddleware) RegisterSubmodule(module, submodule, name string, defaultEnabled bool) {
+	m.register(module, submodule, name, "submodule", defaultEnabled)
+}
+
 func (m *ControlMiddleware) RegisterCommand(module, command, name string, defaultEnabled bool) {
 	command = strings.TrimPrefix(strings.TrimSpace(command), "/")
 	command = strings.ToLower(strings.SplitN(command, "@", 2)[0])
 	m.register(module, command, name, "command", defaultEnabled)
+}
+
+func (m *ControlMiddleware) RegisterSubmoduleCommand(module, submodule, command, name string, defaultEnabled bool) {
+	command = strings.TrimPrefix(strings.TrimSpace(command), "/")
+	command = strings.ToLower(strings.SplitN(command, "@", 2)[0])
+	m.registerUnder(module, submodule, command, name, "command", defaultEnabled)
 }
 
 func (m *ControlMiddleware) RegisterResource(module, resource, name string, defaultEnabled bool) {
@@ -55,9 +68,17 @@ func (m *ControlMiddleware) RegisterResource(module, resource, name string, defa
 }
 
 func (m *ControlMiddleware) register(module, feature, name, kind string, defaultEnabled bool) {
+	m.registerUnder(module, "", feature, name, kind, defaultEnabled)
+}
+
+func (m *ControlMiddleware) registerUnder(module, parent, feature, name, kind string, defaultEnabled bool) {
 	moduleKey, featureKey := Slug(module), Slug(feature)
+	parentKey := Slug(parent)
 	if moduleKey == "" || featureKey == "" {
 		return
+	}
+	if parentKey != "" {
+		featureKey = parentKey + "." + featureKey
 	}
 	if strings.TrimSpace(name) == "" {
 		name = feature
@@ -74,7 +95,7 @@ func (m *ControlMiddleware) register(module, feature, name, kind string, default
 			return
 		}
 	}
-	entry.Features = append(entry.Features, ControlFeature{Key: featureKey, Name: name, Kind: kind, DefaultEnabled: defaultEnabled})
+	entry.Features = append(entry.Features, ControlFeature{Key: featureKey, Name: name, Kind: kind, ParentKey: parentKey, DefaultEnabled: defaultEnabled})
 	m.entries[moduleKey] = entry
 }
 
@@ -125,7 +146,11 @@ func (m *ControlMiddleware) Handler(ctx *telegohandler.Context, update telego.Up
 		command = strings.ToLower(strings.SplitN(command, "@", 2)[0])
 		for _, entry := range m.GetRegistered() {
 			for _, candidate := range entry.Features {
-				if candidate.Key == command && !m.IsEnabled(msg.Chat.ID, entry.Key, command) {
+				candidateCommand := candidate.Key
+				if i := strings.LastIndex(candidateCommand, "."); i >= 0 {
+					candidateCommand = candidateCommand[i+1:]
+				}
+				if candidate.Kind == "command" && candidateCommand == command && !m.IsEnabled(msg.Chat.ID, entry.Key, candidate.Key) {
 					return nil
 				}
 			}
@@ -137,18 +162,39 @@ func (m *ControlMiddleware) Handler(ctx *telegohandler.Context, update telego.Up
 
 func (m *ControlMiddleware) IsEnabled(chatID int64, module, feature string) bool {
 	moduleKey := Slug(module)
-	moduleDefault, featureDefault := true, true
+	moduleDefault := true
+	featureKey := Slug(feature)
 	for _, entry := range m.GetRegistered() {
 		if entry.Key == moduleKey {
 			moduleDefault = entry.DefaultEnabled
+			break
+		}
+	}
+	if !repositories.IsBotFeatureEnabled(chatID, moduleKey, "", moduleDefault, true) {
+		return false
+	}
+	if featureKey == "" {
+		return true
+	}
+	parts := strings.Split(featureKey, ".")
+	for i := range parts {
+		key := strings.Join(parts[:i+1], ".")
+		defaultEnabled := true
+		for _, entry := range m.GetRegistered() {
+			if entry.Key != moduleKey {
+				continue
+			}
 			for _, item := range entry.Features {
-				if item.Key == Slug(feature) {
-					featureDefault = item.DefaultEnabled
+				if item.Key == key {
+					defaultEnabled = item.DefaultEnabled
 					break
 				}
 			}
 			break
 		}
+		if !repositories.IsBotFeatureEnabled(chatID, moduleKey, key, true, defaultEnabled) {
+			return false
+		}
 	}
-	return repositories.IsBotFeatureEnabled(chatID, moduleKey, Slug(feature), moduleDefault, featureDefault)
+	return true
 }
