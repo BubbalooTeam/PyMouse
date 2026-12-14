@@ -212,7 +212,7 @@ func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
 	}
 	if cached, found := repositories.GetDeviceSpecs(deviceID); found {
 		if cached != nil && strings.TrimSpace(cached.Name) != "" {
-			if !deviceSpecsNeedRefresh(cached) {
+			if !deviceSpecsNeedRefresh(cached, time.Now()) {
 				return cached, nil
 			}
 		}
@@ -270,6 +270,7 @@ func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
 		ImageURL:     image,
 		URL:          fmt.Sprintf(GSMArenaBaseURL, fmt.Sprintf(GSMArenaDeviceExtURL, deviceID)),
 		PhoneDetails: phoneDetails,
+		UpdatedAt:    time.Now(),
 	}
 	if result.Name == "" || len(result.PhoneDetails) == 0 {
 		return nil, fmt.Errorf("GSMArena returned no device specifications for %s", deviceID)
@@ -282,7 +283,7 @@ func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
 
 var launchYearPattern = regexp.MustCompile(`\b(?:19|20)\d{2}\b`)
 
-func deviceSpecsNeedRefresh(specs *models.DeviceSpecs) bool {
+func deviceSpecsNeedRefresh(specs *models.DeviceSpecs, now time.Time) bool {
 	if specs == nil {
 		return false
 	}
@@ -312,7 +313,13 @@ func deviceSpecsNeedRefresh(specs *models.DeviceSpecs) bool {
 		return false
 	}
 
-	return !strings.HasPrefix(status, "available") && !strings.HasPrefix(status, "discontinued")
+	if strings.HasPrefix(status, "available") {
+		return specs.UpdatedAt.IsZero() || !now.Before(specs.UpdatedAt.AddDate(1, 0, 0))
+	}
+	if strings.HasPrefix(status, "discontinued") || strings.HasPrefix(status, "cancelled") || strings.HasPrefix(status, "canceled") {
+		return false
+	}
+	return true
 }
 
 func extractSpecifications(

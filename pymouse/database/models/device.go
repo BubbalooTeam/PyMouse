@@ -24,6 +24,7 @@ type DeviceSpecs struct {
 	URL          string              `bson:"url" json:"url"`
 	ImageURL     string              `bson:"image_url" json:"image_url"`
 	PhoneDetails []DevicePhoneDetail `bson:"phone_details" json:"phone_details"`
+	UpdatedAt    time.Time           `bson:"updated_at,omitempty" json:"updated_at,omitempty"`
 }
 
 type DeviceDatabase struct {
