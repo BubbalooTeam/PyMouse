@@ -2,6 +2,7 @@ package pymouse
 
 import (
 	"pymouse/pymouse/client"
+	"pymouse/pymouse/middlewares"
 	"pymouse/pymouse/modules/afk"
 	"pymouse/pymouse/modules/android"
 	"pymouse/pymouse/modules/checkers"
@@ -9,6 +10,7 @@ import (
 	"pymouse/pymouse/modules/listenbrainz"
 	"pymouse/pymouse/modules/medias"
 	"pymouse/pymouse/modules/miscellaneous"
+	"pymouse/pymouse/modules/miscellaneous/gsmarena"
 	"pymouse/pymouse/modules/pm_menu"
 	"pymouse/pymouse/modules/statsfm"
 	"pymouse/pymouse/modules/sudoers"
@@ -37,6 +39,14 @@ var (
 )
 
 func Register(bS *client.BotStruct) {
+	refreshDeviceCatalog := func() {
+		middlewares.RefreshDeviceCatalogIfDue(gsmarena.GetAllDevices)
+	}
+	if err := middlewares.StartDeviceCatalogScheduler(refreshDeviceCatalog); err != nil {
+		logrus.Errorf("Failed to start GSMArena device catalog scheduler: %v", err)
+	}
+	go refreshDeviceCatalog()
+
 	var wg sync.WaitGroup
 	done := make(chan struct{}, len(packageLoaders))
 	moduleNames := make([]string, 0, len(packageLoaders))

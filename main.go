@@ -89,6 +89,7 @@ func main() {
 
 		botHandler.Stop()
 		logrus.Info("Bot handler stopped.")
+		middlewares.StopDeviceCatalogScheduler()
 
 		_, err = botClient.SendMessage(
 			ctx,
@@ -106,7 +107,7 @@ func main() {
 			logrus.Fatalf("The 'LOG_CHANNEL_ID' parameter in the .env file is invalid.")
 		}
 
-		defer database.CloseDB()
+		database.CloseDB()
 
 		botSignal <- struct{}{}
 	}()

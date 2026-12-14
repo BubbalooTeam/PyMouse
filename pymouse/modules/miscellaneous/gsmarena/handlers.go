@@ -34,13 +34,8 @@ func DeviceSearch(ctx *th.Context, update telego.Update) error {
 		return nil
 	}
 
-	searchResult := searchDevice(query)
-	if searchResult == nil {
-		return nil
-	}
-	results := searchResult.Results
-	totalResults := len(results)
-
+	searchResult := searchDevice(query).Results
+	totalResults := len(searchResult)
 	switch totalResults {
 
 	case 0:
@@ -55,7 +50,7 @@ func DeviceSearch(ctx *th.Context, update telego.Update) error {
 		return nil
 
 	case 1:
-		deviceSpecs := fetchDevice(results[0].ID)
+		deviceSpecs := fetchDevice(searchResult[0].ID)
 		if deviceSpecs == nil {
 			return nil
 		}
@@ -73,10 +68,10 @@ func DeviceSearch(ctx *th.Context, update telego.Update) error {
 
 	default:
 		searchID := uuid.NewString()[:5]
-		searchCache.Set(searchID, results, cache.DefaultExpiration)
+		searchCache.Set(searchID, searchResult, cache.DefaultExpiration)
 
 		btns := GSMarenaCreateKeyboard(
-			results,
+			searchResult,
 			int(update.Message.From.ID),
 			searchID,
 			1,
@@ -175,9 +170,6 @@ func DeviceSearchSelect(ctx *th.Context, update telego.Update) error {
 
 	searchCache.Delete(searchID)
 	deviceSpecs := fetchDevice(deviceID)
-	if deviceSpecs == nil {
-		return nil
-	}
 	formattedMsg := formatGSMarenaMessage(deviceSpecs, l)
 
 	msg := callback.Message
