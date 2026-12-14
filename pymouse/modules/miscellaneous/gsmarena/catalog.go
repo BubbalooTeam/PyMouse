@@ -57,6 +57,10 @@ func UpdateDeviceCatalogBatch() error {
 	catalogUpdateMu.Lock()
 	defer catalogUpdateMu.Unlock()
 
+	if err := initializeEmptyDeviceCatalog(); err != nil {
+		return err
+	}
+
 	home, err := getDataFromURL("")
 	if err != nil {
 		return err
@@ -256,6 +260,28 @@ func UpdateDeviceCatalogBatch() error {
 	if batchErr != nil {
 		return batchErr
 	}
+	return nil
+}
+
+// initializeEmptyDeviceCatalog uses GSMArena's autocomplete snapshot only for
+// the first population. Subsequent updates use the resumable catalog batches.
+func initializeEmptyDeviceCatalog() error {
+	devices, _, found := repositories.GetAllDevices()
+	if found && len(devices) > 0 {
+		return nil
+	}
+
+	devices, err := GetAllDevices()
+	if err != nil {
+		return fmt.Errorf("initialize empty GSMArena catalog with autocomplete: %w", err)
+	}
+	if len(devices) == 0 {
+		return fmt.Errorf("initialize empty GSMArena catalog with autocomplete: no devices returned")
+	}
+	if err := repositories.MergeAllDevices(devices, time.Now()); err != nil {
+		return fmt.Errorf("save initial GSMArena autocomplete catalog: %w", err)
+	}
+	logrus.Infof("Initialized empty GSMArena catalog with %d autocomplete devices", len(devices))
 	return nil
 }
 
