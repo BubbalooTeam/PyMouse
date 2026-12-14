@@ -169,14 +169,13 @@ func GetAllDevices() ([]GSMArenaDeviceSearchResult, error) {
 	return devices, nil
 }
 
-func searchDevice(query string) *GSMArenaSearchResult {
+func searchDevice(query string) (*GSMArenaSearchResult, error) {
 	var results []GSMArenaDeviceSearchResult
 
 	terms := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
 	devices, err := loadAllDevices()
 	if err != nil {
-		logrus.Error(err)
-		return &GSMArenaSearchResult{}
+		return nil, err
 	}
 
 	for _, device := range devices {
@@ -187,7 +186,7 @@ func searchDevice(query string) *GSMArenaSearchResult {
 
 	return &GSMArenaSearchResult{
 		Results: results,
-	}
+	}, nil
 }
 
 func loadAllDevices() ([]GSMArenaDeviceSearchResult, error) {
@@ -207,22 +206,27 @@ func loadAllDevices() ([]GSMArenaDeviceSearchResult, error) {
 	return devices, nil
 }
 
-func fetchDevice(deviceID string) *models.DeviceSpecs {
+func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
+	if strings.TrimSpace(deviceID) == "" {
+		return nil, fmt.Errorf("empty GSMArena device ID")
+	}
 	if cached, found := repositories.GetDeviceSpecs(deviceID); found {
-		return cached
+		if cached != nil && strings.TrimSpace(cached.Name) != "" {
+			if !deviceSpecsNeedRefresh(cached) {
+				return cached, nil
+			}
+		}
 	}
 
 	var phoneDetails []models.DevicePhoneDetail
 
 	html, err := getDataFromURL(fmt.Sprintf(GSMArenaDeviceExtURL, deviceID))
 	if err != nil {
-		logrus.Error(err)
-		return &models.DeviceSpecs{}
+		return nil, err
 	}
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
-		logrus.Error(err)
-		return &models.DeviceSpecs{}
+		return nil, fmt.Errorf("parse GSMArena device page: %w", err)
 	}
 
 	name := strings.TrimSpace(doc.Find("h1").First().Text())
@@ -267,12 +271,48 @@ func fetchDevice(deviceID string) *models.DeviceSpecs {
 		URL:          fmt.Sprintf(GSMArenaBaseURL, fmt.Sprintf(GSMArenaDeviceExtURL, deviceID)),
 		PhoneDetails: phoneDetails,
 	}
-	if result.Name != "" {
-		if err := repositories.SaveDeviceSpecs(deviceID, result); err != nil {
-			logrus.Errorf("Failed to cache GSMArena specifications for %s: %v", deviceID, err)
+	if result.Name == "" || len(result.PhoneDetails) == 0 {
+		return nil, fmt.Errorf("GSMArena returned no device specifications for %s", deviceID)
+	}
+	if err := repositories.SaveDeviceSpecs(deviceID, result); err != nil {
+		logrus.Errorf("Failed to cache GSMArena specifications for %s: %v", deviceID, err)
+	}
+	return result, nil
+}
+
+var launchYearPattern = regexp.MustCompile(`\b(?:19|20)\d{2}\b`)
+
+func deviceSpecsNeedRefresh(specs *models.DeviceSpecs) bool {
+	if specs == nil {
+		return false
+	}
+
+	status := ""
+	hasLaunchDate := false
+	for _, section := range specs.PhoneDetails {
+		if !strings.EqualFold(strings.TrimSpace(section.Category), "Launch") {
+			continue
+		}
+		for _, specification := range section.Specifications {
+			attribute := strings.ToLower(strings.TrimSpace(specification.Attrs))
+			value := strings.TrimSpace(specification.Value)
+			if attribute == "status" {
+				status = strings.ToLower(value)
+			}
+			if (strings.Contains(attribute, "announced") || strings.Contains(attribute, "release") || strings.Contains(attribute, "launch")) && launchYearPattern.MatchString(value) {
+				hasLaunchDate = true
+			}
 		}
 	}
-	return result
+
+	if !hasLaunchDate && strings.Contains(status, "release") && launchYearPattern.MatchString(status) {
+		hasLaunchDate = true
+	}
+	if !hasLaunchDate {
+		return false
+	}
+
+	return !strings.HasPrefix(status, "available") && !strings.HasPrefix(status, "discontinued")
 }
 
 func extractSpecifications(

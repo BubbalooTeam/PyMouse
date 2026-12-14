@@ -32,3 +32,36 @@ type DeviceDatabase struct {
 	Specs       map[string]DeviceSpecs `bson:"specs" json:"specs"`
 	LastUpdated time.Time              `bson:"last_updated,omitempty" json:"last_updated,omitempty"`
 }
+
+type DeviceCatalogProgress struct {
+	BrandIndex           int                    `bson:"brand_index"`
+	Page                 int                    `bson:"page"`
+	MaxPages             map[string]int         `bson:"max_pages"`
+	Mode                 string                 `bson:"mode"`
+	RefreshActive        bool                   `bson:"refresh_active"`
+	RefreshBrands        []string               `bson:"refresh_brands"`
+	PreviousRefreshOrder []string               `bson:"previous_refresh_order"`
+	RefreshPageByBrand   map[string]int         `bson:"refresh_page_by_brand"`
+	RefreshDoneBrands    []string               `bson:"refresh_done_brands"`
+	RetryAt              time.Time              `bson:"retry_at,omitempty"`
+	RetryPending         bool                   `bson:"retry_pending"`
+	RetryAttempt         bool                   `bson:"retry_attempt"`
+	NextBatchAt          time.Time              `bson:"next_batch_at,omitempty"`
+	PendingPages         []PendingCatalogPage   `bson:"pending_pages"`
+	CompletedPages       []CompletedCatalogPage `bson:"completed_pages"`
+	CycleNewDevices      int                    `bson:"cycle_new_devices"`
+}
+
+type PendingCatalogPage struct {
+	BrandSlug  string               `bson:"brand_slug"`
+	Page       int                  `bson:"page"`
+	HasNew     bool                 `bson:"has_new"`
+	NewDevices int                  `bson:"new_devices"`
+	MaxPages   int                  `bson:"max_pages,omitempty"`
+	Devices    []DeviceSearchResult `bson:"devices"`
+}
+
+type CompletedCatalogPage struct {
+	BrandSlug string `bson:"brand_slug"`
+	Page      int    `bson:"page"`
+}

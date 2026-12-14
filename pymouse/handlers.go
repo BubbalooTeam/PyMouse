@@ -40,12 +40,12 @@ var (
 
 func Register(bS *client.BotStruct) {
 	refreshDeviceCatalog := func() {
-		middlewares.RefreshDeviceCatalogIfDue(gsmarena.GetAllDevices)
+		middlewares.RefreshDeviceCatalogBatch(gsmarena.UpdateDeviceCatalogBatch)
 	}
 	if err := middlewares.StartDeviceCatalogScheduler(refreshDeviceCatalog); err != nil {
 		logrus.Errorf("Failed to start GSMArena device catalog scheduler: %v", err)
 	}
-	go refreshDeviceCatalog()
+	go middlewares.ResumeDeviceCatalogBatch(gsmarena.UpdateDeviceCatalogBatch)
 
 	var wg sync.WaitGroup
 	done := make(chan struct{}, len(packageLoaders))

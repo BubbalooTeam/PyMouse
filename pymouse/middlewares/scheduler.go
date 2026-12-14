@@ -1,10 +1,10 @@
 package middlewares
 
 import (
+	"strings"
 	"sync"
 	"time"
 
-	"pymouse/pymouse/database/models"
 	"pymouse/pymouse/database/repositories"
 
 	"github.com/go-co-op/gocron/v2"
@@ -17,34 +17,116 @@ var (
 	deviceSchedulerMu sync.Mutex
 	deviceScheduler   gocron.Scheduler
 	catalogRefreshMu  sync.Mutex
+	batchLifecycleMu  sync.Mutex
+	batchUpdatesWG    sync.WaitGroup
+	batchStopping     bool
 )
 
-func RefreshDeviceCatalogIfDue(fetchDevices func() ([]models.DeviceSearchResult, error)) {
+func RefreshDeviceCatalogBatch(update func() error) {
+	refreshDeviceCatalogBatch(update, false)
+}
+
+func ResumeDeviceCatalogBatch(update func() error) {
+	refreshDeviceCatalogBatch(update, true)
+}
+
+func refreshDeviceCatalogBatch(update func() error, startup bool) {
+	batchLifecycleMu.Lock()
+	if batchStopping {
+		batchLifecycleMu.Unlock()
+		return
+	}
+	batchUpdatesWG.Add(1)
+	batchLifecycleMu.Unlock()
+	defer batchUpdatesWG.Done()
+
 	catalogRefreshMu.Lock()
 	defer catalogRefreshMu.Unlock()
+	batchLifecycleMu.Lock()
+	stopping := batchStopping
+	batchLifecycleMu.Unlock()
+	if stopping {
+		return
+	}
 
 	_, lastUpdated, found := repositories.GetAllDevices()
-	if found && time.Since(lastUpdated) < deviceCatalogRefreshInterval {
+	progress := repositories.GetDeviceCatalogProgress()
+	now := time.Now()
+	retryDue := !progress.RetryAt.IsZero() && !now.Before(progress.RetryAt)
+	if !progress.RetryAt.IsZero() && !retryDue {
 		return
+	}
+	if retryDue {
+		if progress.RetryPending {
+			progress.RetryPending = false
+			progress.RetryAttempt = true
+		}
+		progress.RetryAt = time.Time{}
+		if err := repositories.SaveDeviceCatalogProgress(progress); err != nil {
+			logrus.Errorf("Failed to prepare GSMArena catalog retry: %v", err)
+			return
+		}
+	}
+	incomplete := progress.Mode != "refresh" || progress.RefreshActive || len(progress.RefreshBrands) > 0 || len(progress.PendingPages) > 0
+	if startup && !retryDue && incomplete && !progress.NextBatchAt.IsZero() && !now.Before(progress.NextBatchAt) {
+		progress.NextBatchAt = nextCatalogBatchCheck(now)
+		if err := repositories.SaveDeviceCatalogProgress(progress); err != nil {
+			logrus.Errorf("Failed to defer GSMArena resume to the next half-hour check: %v", err)
+		}
+		return
+	}
+	if !retryDue {
+		if !incomplete {
+			if found && now.Sub(lastUpdated) < deviceCatalogRefreshInterval {
+				return
+			}
+		} else if !progress.NextBatchAt.IsZero() && now.Before(progress.NextBatchAt) {
+			return
+		}
 	}
 
-	devices, err := fetchDevices()
+	err := update()
 	if err != nil {
-		logrus.Errorf("Failed to refresh GSMArena device catalog: %v", err)
+		logrus.Errorf("Failed to update GSMArena device catalog batch: %v", err)
+		progress = repositories.GetDeviceCatalogProgress()
+		if progress.RetryAt.IsZero() || !time.Now().Before(progress.RetryAt) {
+			switch {
+			case progress.RetryAttempt:
+				progress.RetryAttempt = false
+				progress.RetryPending = false
+				progress.RetryAt = time.Now().Add(deviceCatalogRefreshInterval)
+				logrus.Warn("GSMArena retry failed; next attempt is scheduled in five days")
+			case strings.Contains(err.Error(), "[TooManyRequests]") || strings.Contains(err.Error(), "(429)"):
+				progress.RetryPending = true
+				progress.RetryAt = time.Now().Add(6 * time.Hour)
+				logrus.Warn("GSMArena returned 429; one retry is scheduled in six hours")
+			default:
+				progress.NextBatchAt = nextCatalogBatchCheck(time.Now())
+			}
+		}
+		if progress.RetryAt.IsZero() {
+			progress.NextBatchAt = nextCatalogBatchCheck(time.Now())
+		}
+		if saveErr := repositories.SaveDeviceCatalogProgress(progress); saveErr != nil {
+			logrus.Errorf("Failed to save GSMArena retry schedule: %v", saveErr)
+		}
 		markDeviceCatalogAttempt()
 		return
 	}
-	if len(devices) == 0 {
-		logrus.Warn("GSMArena returned an empty device catalog; keeping the existing catalog")
-		markDeviceCatalogAttempt()
-		return
+	progress = repositories.GetDeviceCatalogProgress()
+	progress.RetryAt = time.Time{}
+	progress.RetryPending = false
+	progress.RetryAttempt = false
+	progress.NextBatchAt = nextCatalogBatchCheck(time.Now())
+	if err := repositories.SaveDeviceCatalogProgress(progress); err != nil {
+		logrus.Errorf("Failed to clear GSMArena retry state: %v", err)
 	}
-	if err := repositories.MergeAllDevices(devices, time.Now()); err != nil {
-		logrus.Errorf("Failed to save refreshed GSMArena device catalog: %v", err)
-		markDeviceCatalogAttempt()
-		return
-	}
-	logrus.Infof("GSMArena device catalog refreshed with %d devices", len(devices))
+	markDeviceCatalogAttempt()
+	logrus.Info("GSMArena device catalog batch updated")
+}
+
+func nextCatalogBatchCheck(now time.Time) time.Time {
+	return now.Truncate(30 * time.Minute).Add(30 * time.Minute)
 }
 
 func markDeviceCatalogAttempt() {
@@ -64,7 +146,7 @@ func StartDeviceCatalogScheduler(refresh func()) error {
 		return err
 	}
 	if _, err := scheduler.NewJob(
-		gocron.CronJob("5 0 * * *", false),
+		gocron.CronJob("0,30 * * * *", false),
 		gocron.NewTask(refresh),
 	); err != nil {
 		_ = scheduler.Shutdown()
@@ -95,4 +177,9 @@ func StopDeviceCatalogScheduler() {
 			logrus.Errorf("Failed to stop device catalog scheduler: %v", err)
 		}
 	}
+
+	batchLifecycleMu.Lock()
+	batchStopping = true
+	batchLifecycleMu.Unlock()
+	batchUpdatesWG.Wait()
 }

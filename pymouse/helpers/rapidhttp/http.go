@@ -2,6 +2,7 @@ package rapidhttp
 
 import (
 	"bytes"
+	"context"
 	"crypto/tls"
 	"encoding/json"
 	"fmt"
@@ -74,6 +75,10 @@ func Request(Client *http.Client, HTTPParams HTTPStruct) (*http.Response, error)
 	}
 
 	parsedURL := HTTPParams.URL
+	ctx := HTTPParams.Context
+	if ctx == nil {
+		ctx = context.Background()
+	}
 	if strings.Contains(HTTPParams.Method, "GET") && HTTPParams.GETParams != nil {
 		params := url.Values{}
 		for k, v := range HTTPParams.GETParams.Params {
@@ -90,7 +95,7 @@ func Request(Client *http.Client, HTTPParams HTTPStruct) (*http.Response, error)
 			logrus.Errorf("Error in Marshaling POSTParams: %v", err)
 			return nil, err
 		}
-		request, err := http.NewRequest(HTTPParams.Method, parsedURL, bytes.NewBuffer(jsonData))
+		request, err := http.NewRequestWithContext(ctx, HTTPParams.Method, parsedURL, bytes.NewBuffer(jsonData))
 		if err != nil {
 			logrus.Errorf("Error in creating a new request: %v", err)
 			return nil, err
@@ -104,7 +109,7 @@ func Request(Client *http.Client, HTTPParams HTTPStruct) (*http.Response, error)
 		return Client.Do(request)
 	}
 
-	request, err := http.NewRequest(HTTPParams.Method, parsedURL, nil)
+	request, err := http.NewRequestWithContext(ctx, HTTPParams.Method, parsedURL, nil)
 	if err != nil {
 		logrus.Errorf("Error in creating a new request: %v", err)
 		return nil, err
