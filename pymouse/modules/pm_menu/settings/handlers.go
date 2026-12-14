@@ -147,6 +147,7 @@ func DisableAbleMenu(ctx *telegohandler.Context, update telego.Update) error {
 					for _, feature := range module.Features {
 						if feature.Key == parts[1] {
 							repositories.ToggleBotFeature(chat.ID, key, feature.DefaultEnabled)
+							parent = feature.ParentKey
 							if feature.Kind == "submodule" {
 								for _, child := range module.Features {
 									if child.ParentKey == feature.Key {
@@ -180,10 +181,7 @@ func DisableAbleMenu(ctx *telegohandler.Context, update telego.Update) error {
 				if module.Key == parts[0] {
 					rows = disableableFeatureRows(module, parent, chat.ID)
 					text = "<b>" + module.Name + "</b>\n\n" + l("settings.disable-enable-description")
-					back := "DisableAbleMenu$" + module.Key
-					if parent == "" {
-						back = "DisableAbleMenu$"
-					}
+					back := disableableBackCallback(module, parent)
 					rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: back}})
 					break
 				}
@@ -207,10 +205,7 @@ func DisableAbleMenu(ctx *telegohandler.Context, update telego.Update) error {
 		}
 		rows = disableableFeatureRows(*selected, parent, chat.ID)
 		text = "<b>" + selected.Name + "</b>\n\n" + l("settings.disable-enable-description")
-		back := "DisableAbleMenu$"
-		if parent != "" {
-			back = "DisableAbleMenu$" + selected.Key
-		}
+		back := disableableBackCallback(*selected, parent)
 		rows = append(rows, []telego.InlineKeyboardButton{{Text: l("buttons.back"), CallbackData: back}})
 	}
 	if path == "" {
@@ -221,6 +216,21 @@ func DisableAbleMenu(ctx *telegohandler.Context, update telego.Update) error {
 		return err
 	}
 	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
+}
+
+func disableableBackCallback(module middlewares.ControlEntry, parent string) string {
+	if parent == "" {
+		return "DisableAbleMenu$"
+	}
+	for _, feature := range module.Features {
+		if feature.Key == parent {
+			if feature.ParentKey == "" {
+				return "DisableAbleMenu$" + module.Key
+			}
+			return "DisableAbleMenu$" + module.Key + "." + feature.ParentKey
+		}
+	}
+	return "DisableAbleMenu$" + module.Key
 }
 
 func disableableModuleRows(registered []middlewares.ControlEntry, states map[string]bool) [][]telego.InlineKeyboardButton {

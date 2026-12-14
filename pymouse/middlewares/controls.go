@@ -30,11 +30,36 @@ type ControlMiddleware struct {
 var Control = &ControlMiddleware{entries: map[string]ControlEntry{}}
 
 type controlSubmodulesOption struct {
+	items []any
+}
+
+type controlSubmoduleOption struct {
+	name    string
+	options []any
+}
+
+type controlItemsOption struct {
+	kind  string
 	items []string
 }
 
-func (m *ControlMiddleware) WithSubmodules(items ...string) controlSubmodulesOption {
+// WithSubmodules declares module groups. Nested groups can be built with
+// Submodule and can contain more groups, commands, or resources.
+func (m *ControlMiddleware) WithSubmodules(items ...any) controlSubmodulesOption {
 	return controlSubmodulesOption{items: items}
+}
+
+// Submodule describes a group and its children for RegisterModule options.
+func (m *ControlMiddleware) Submodule(name string, options ...any) controlSubmoduleOption {
+	return controlSubmoduleOption{name: name, options: options}
+}
+
+func (m *ControlMiddleware) WithCommands(items ...string) controlItemsOption {
+	return controlItemsOption{kind: "command", items: items}
+}
+
+func (m *ControlMiddleware) WithResources(items ...string) controlItemsOption {
+	return controlItemsOption{kind: "resource", items: items}
 }
 
 func (m *ControlMiddleware) RegisterModule(module, name string, defaultEnabled bool, options ...any) {
@@ -49,8 +74,34 @@ func (m *ControlMiddleware) RegisterModule(module, name string, defaultEnabled b
 	m.mu.Unlock()
 	for _, option := range options {
 		if submodules, ok := option.(controlSubmodulesOption); ok {
-			for _, submodule := range submodules.items {
-				m.RegisterSubmodule(module, submodule, submodule, true)
+			for _, item := range submodules.items {
+				m.registerOption(module, "", item)
+			}
+		}
+	}
+}
+
+func (m *ControlMiddleware) registerOption(module, parent string, option any) {
+	switch item := option.(type) {
+	case string:
+		m.registerUnder(module, parent, item, item, "submodule", true)
+	case controlSubmoduleOption:
+		key := Slug(item.name)
+		if parent != "" {
+			key = Slug(parent) + "." + key
+		}
+		m.registerUnder(module, parent, item.name, item.name, "submodule", true)
+		for _, child := range item.options {
+			m.registerOption(module, key, child)
+		}
+	case controlItemsOption:
+		for _, name := range item.items {
+			if item.kind == "command" {
+				command := strings.TrimPrefix(strings.TrimSpace(name), "/")
+				command = strings.ToLower(strings.SplitN(command, "@", 2)[0])
+				m.registerUnder(module, parent, command, "/"+command, "command", true)
+			} else {
+				m.registerUnder(module, parent, name, name, "resource", true)
 			}
 		}
 	}
@@ -63,7 +114,13 @@ func (m *ControlMiddleware) RegisterFeature(module, feature, name string) {
 // RegisterSubmodule adds a disableable child group to a module. Commands and
 // resources registered under it inherit the submodule's enabled state.
 func (m *ControlMiddleware) RegisterSubmodule(module, submodule, name string, defaultEnabled bool) {
-	m.register(module, submodule, name, "submodule", defaultEnabled)
+	m.RegisterSubmodulePath(module, "", submodule, name, defaultEnabled)
+}
+
+// RegisterSubmodulePath registers a group under any existing parent path,
+// such as "media.video.youtube".
+func (m *ControlMiddleware) RegisterSubmodulePath(module, parentPath, submodule, name string, defaultEnabled bool) {
+	m.registerUnder(module, parentPath, submodule, name, "submodule", defaultEnabled)
 }
 
 func (m *ControlMiddleware) RegisterCommand(module, command, name string, defaultEnabled bool) {
@@ -72,12 +129,16 @@ func (m *ControlMiddleware) RegisterCommand(module, command, name string, defaul
 	m.register(module, command, name, "command", defaultEnabled)
 }
 
+// RegisterSubmoduleCommand registers a command under a parent path at any
+// depth, for example "media.video.youtube".
 func (m *ControlMiddleware) RegisterSubmoduleCommand(module, submodule, command, name string, defaultEnabled bool) {
 	command = strings.TrimPrefix(strings.TrimSpace(command), "/")
 	command = strings.ToLower(strings.SplitN(command, "@", 2)[0])
 	m.registerUnder(module, submodule, command, name, "command", defaultEnabled)
 }
 
+// RegisterSubmoduleResource registers a resource under a parent path at any
+// depth.
 func (m *ControlMiddleware) RegisterSubmoduleResource(module, submodule, resource, name string, defaultEnabled bool) {
 	m.registerUnder(module, submodule, resource, name, "resource", defaultEnabled)
 }
