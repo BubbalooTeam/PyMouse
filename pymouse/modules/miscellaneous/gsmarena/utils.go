@@ -210,7 +210,9 @@ func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
 	if strings.TrimSpace(deviceID) == "" {
 		return nil, fmt.Errorf("empty GSMArena device ID")
 	}
-	if cached, found := repositories.GetDeviceSpecs(deviceID); found {
+	var cached *models.DeviceSpecs
+	if cachedSpecs, found := repositories.GetDeviceSpecs(deviceID); found {
+		cached = cachedSpecs
 		if cached != nil && strings.TrimSpace(cached.Name) != "" {
 			if !deviceSpecsNeedRefresh(cached, time.Now()) {
 				return cached, nil
@@ -222,10 +224,12 @@ func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
 
 	html, err := getDataFromURL(fmt.Sprintf(GSMArenaDeviceExtURL, deviceID))
 	if err != nil {
+		recordDeviceSpecsRefreshFailure(deviceID, cached, time.Now())
 		return nil, err
 	}
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
+		recordDeviceSpecsRefreshFailure(deviceID, cached, time.Now())
 		return nil, fmt.Errorf("parse GSMArena device page: %w", err)
 	}
 
@@ -273,6 +277,7 @@ func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
 		UpdatedAt:    time.Now(),
 	}
 	if result.Name == "" || len(result.PhoneDetails) == 0 {
+		recordDeviceSpecsRefreshFailure(deviceID, cached, time.Now())
 		return nil, fmt.Errorf("GSMArena returned no device specifications for %s", deviceID)
 	}
 	if err := repositories.SaveDeviceSpecs(deviceID, result); err != nil {
@@ -314,12 +319,50 @@ func deviceSpecsNeedRefresh(specs *models.DeviceSpecs, now time.Time) bool {
 	}
 
 	if strings.HasPrefix(status, "available") {
+		if !specs.RetryAt.IsZero() {
+			return !now.Before(specs.RetryAt)
+		}
 		return specs.UpdatedAt.IsZero() || !now.Before(specs.UpdatedAt.AddDate(1, 0, 0))
 	}
 	if strings.HasPrefix(status, "discontinued") || strings.HasPrefix(status, "cancelled") || strings.HasPrefix(status, "canceled") {
 		return false
 	}
 	return true
+}
+
+func recordDeviceSpecsRefreshFailure(deviceID string, cached *models.DeviceSpecs, now time.Time) {
+	if cached == nil || !deviceSpecsStatusIsAvailable(cached) {
+		return
+	}
+
+	updatedAt := now.AddDate(-1, 0, 3)
+	var retryAt time.Time
+	if !cached.RetryAt.IsZero() {
+		// The three-day retry also failed; retain the old specs for another year.
+		updatedAt = now
+	} else {
+		retryAt = now.AddDate(0, 0, 3)
+	}
+	if err := repositories.UpdateDeviceSpecsRefreshFailure(deviceID, updatedAt, retryAt); err != nil {
+		logrus.Errorf("Failed to record GSMArena specification refresh failure for %s: %v", deviceID, err)
+		return
+	}
+	cached.UpdatedAt = updatedAt
+	cached.RetryAt = retryAt
+}
+
+func deviceSpecsStatusIsAvailable(specs *models.DeviceSpecs) bool {
+	for _, section := range specs.PhoneDetails {
+		if !strings.EqualFold(strings.TrimSpace(section.Category), "Launch") {
+			continue
+		}
+		for _, specification := range section.Specifications {
+			if strings.EqualFold(strings.TrimSpace(specification.Attrs), "Status") {
+				return strings.HasPrefix(strings.ToLower(strings.TrimSpace(specification.Value)), "available")
+			}
+		}
+	}
+	return false
 }
 
 func extractSpecifications(

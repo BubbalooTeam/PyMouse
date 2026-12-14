@@ -52,6 +52,16 @@ func SaveDeviceSpecs(deviceID string, specs *models.DeviceSpecs) error {
 	)
 }
 
+func UpdateDeviceSpecsRefreshFailure(deviceID string, updatedAt, retryAt time.Time) error {
+	return database.NewMongoCollection("device").UpdateOne(
+		bson.M{"_id": deviceCatalogID},
+		bson.M{
+			"specs." + deviceID + ".updated_at": updatedAt,
+			"specs." + deviceID + ".retry_at":   retryAt,
+		},
+	)
+}
+
 func UpdateDeviceCatalogLastUpdated(updatedAt time.Time) error {
 	return database.NewMongoCollection("device").UpdateOne(
 		bson.M{"_id": deviceCatalogID},
