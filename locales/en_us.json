@@ -377,6 +377,9 @@
         "forecast": "Forecast",
         "extend": "Extend",
         "extend-expired": "This card's data has expired. Send /weather again.",
+        "back": "Back",
+        "save-location": "Save Location",
+        "location-saved": "Location saved: %s",
         "checkers": {
             "location-not-found": "<b>Location not found.</b>",
             "location-not-provided": "<b>No location was provided to me.</b>\n\n<b>Usage:</b> <code>/weather São Paulo</code>"

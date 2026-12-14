@@ -68,10 +68,11 @@ type civilCacheEntry struct {
 }
 
 // IsPortugueseBR reports whether the group's language is Brazilian Portuguese.
-// It looks at the same "weather.language" value used for the weather API.
+// The bot's only Portuguese locale is pt_br, whose "weather.language" value is
+// just "pt", so any pt* value counts.
 func IsPortugueseBR(l func(string) string) bool {
 	lang := strings.ToLower(strings.ReplaceAll(strings.TrimSpace(l("weather.language")), "_", "-"))
-	return lang == "pt-br"
+	return lang == "pt" || strings.HasPrefix(lang, "pt-")
 }
 
 // CivilDefenseAvailable tells whether the "Show Civil Defense" option should be

@@ -1,17 +1,56 @@
 package weather
 
 import (
+	"fmt"
 	"os"
 	"pymouse/pymouse/database/repositories"
 	"pymouse/pymouse/helpers/i18n"
 	"pymouse/pymouse/helpers/utils"
 	"strings"
+	"sync"
 
 	"github.com/mymmrac/telego"
 	"github.com/mymmrac/telego/telegohandler"
 	"github.com/mymmrac/telego/telegoutil"
 	"github.com/sirupsen/logrus"
 )
+
+var (
+	botNameOnce sync.Once
+	botName     string
+)
+
+// botDisplayName is the bot's display name, shown on the extended card.
+func botDisplayName(ctx *telegohandler.Context) string {
+	botNameOnce.Do(func() {
+		if me, err := ctx.Bot().GetMe(ctx); err == nil && me != nil {
+			botName = me.FirstName
+		}
+	})
+	if botName == "" {
+		return ctx.Bot().Username()
+	}
+	return botName
+}
+
+// weatherKeyboard builds the card buttons. The first one toggles between the
+// normal and the extended card ("Extender" / "Voltar"); "Salvar Local" is only
+// added when the user has the save-location option enabled.
+func weatherKeyboard(l func(string) string, token string, extended, saveLocation bool) *telego.InlineKeyboardMarkup {
+	label := l("weather.extend")
+	if extended {
+		label = l("weather.back")
+	}
+	row := []telego.InlineKeyboardButton{
+		{Text: label, CallbackData: "weather|extend|" + token},
+	}
+	if saveLocation {
+		row = append(row, telego.InlineKeyboardButton{
+			Text: l("weather.save-location"), CallbackData: "weather|save|" + token,
+		})
+	}
+	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{row}}
+}
 
 func WeatherHandler(ctx *telegohandler.Context, update telego.Update) error {
 	if update.Message == nil {
@@ -47,7 +86,14 @@ func WeatherHandler(ctx *telegohandler.Context, update telego.Update) error {
 		return nil
 	}
 
-	response, err := GetWeatherResponse(weatherQuery, l)
+	options := WeatherOptions{
+		Style:        NormalizeWeatherStyle(settings.Style),
+		CivilDefense: settings.CivilDefense,
+		BotName:      botDisplayName(ctx),
+		SaveLocation: settings.SaveLastLocation,
+	}
+
+	response, err := GetWeatherResponse(weatherQuery, l, options)
 	if err != nil {
 		switch {
 		case strings.Contains(err.Error(), "failed to extract location informations: location not found"):
@@ -69,10 +115,6 @@ func WeatherHandler(ctx *telegohandler.Context, update telego.Update) error {
 		}
 	}
 
-	options := WeatherOptions{
-		Style:        NormalizeWeatherStyle(settings.Style),
-		CivilDefense: settings.CivilDefense,
-	}
 	filename, err := MakeWeatherInterface(response, l, options)
 	if err != nil {
 		logrus.Error(err)
@@ -101,19 +143,15 @@ func WeatherHandler(ctx *telegohandler.Context, update telego.Update) error {
 			ReplyParameters: &telego.ReplyParameters{
 				MessageID: update.Message.MessageID,
 			},
-			ReplyMarkup: &telego.InlineKeyboardMarkup{
-				InlineKeyboard: [][]telego.InlineKeyboardButton{
-					{{Text: l("weather.extend"), CallbackData: "weather|extend|" + token}},
-				},
-			},
+			ReplyMarkup: weatherKeyboard(l, token, false, settings.SaveLastLocation),
 		},
 	)
 	return nil
 }
 
-// WeatherExtendCallback re-renders a cached weather card with the extended
-// forecast. The Civil Defense API is not connected yet; its option is already
-// stored and will gate the extra section once that integration exists.
+// WeatherExtendCallback handles the Extender/Voltar button: it flips the cached
+// card between the normal and the extended layout and EDITS the existing
+// message (image and button) instead of sending a new one.
 func WeatherExtendCallback(ctx *telegohandler.Context, update telego.Update) error {
 	cb := update.CallbackQuery
 	if cb == nil || cb.Message == nil {
@@ -123,11 +161,12 @@ func WeatherExtendCallback(ctx *telegohandler.Context, update telego.Update) err
 	if len(parts) < 3 {
 		return nil
 	}
+	token := parts[2]
 
 	chat := cb.Message.GetChat()
 	l := i18n.Locale(chat)
 
-	response, options, ok := GetCachedWeather(parts[2])
+	_, options, ok := GetCachedWeather(token)
 	if !ok {
 		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
 			CallbackQueryID: cb.ID,
@@ -136,11 +175,10 @@ func WeatherExtendCallback(ctx *telegohandler.Context, update telego.Update) err
 		})
 	}
 
-	options.Extended = true
-	filename, err := MakeWeatherInterface(response, l, options)
+	filename, extended, err := ToggleWeatherToken(token, l)
 	if err != nil {
 		logrus.Error(err)
-		return nil
+		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
 	}
 
 	file, err := os.Open(filename)
@@ -163,7 +201,47 @@ func WeatherExtendCallback(ctx *telegohandler.Context, update telego.Update) err
 			Type:  "photo",
 			Media: telego.InputFile{File: file},
 		},
-		ReplyMarkup: &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{{{Text: l("weather.extend"), CallbackData: "weather|extend|" + parts[2]}}}},
+		ReplyMarkup: weatherKeyboard(l, token, extended, options.SaveLocation),
 	})
 	return err
+}
+
+// WeatherSaveLocationCallback handles the "Salvar Local" button: it stores the
+// location shown on the card as the user's saved location.
+func WeatherSaveLocationCallback(ctx *telegohandler.Context, update telego.Update) error {
+	cb := update.CallbackQuery
+	if cb == nil || cb.Message == nil {
+		return nil
+	}
+	parts := strings.Split(cb.Data, "|")
+	if len(parts) < 3 {
+		return nil
+	}
+
+	chat := cb.Message.GetChat()
+	l := i18n.Locale(chat)
+
+	response, _, ok := GetCachedWeather(parts[2])
+	if !ok || strings.TrimSpace(response.Query) == "" {
+		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("weather.extend-expired"),
+			ShowAlert:       true,
+		})
+	}
+
+	settings := repositories.GetWeatherSettings(cb.From.ID)
+	if !settings.SaveLastLocation {
+		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
+	}
+	repositories.SetWeatherLastLocation(cb.From.ID, response.Query)
+
+	place := response.Query
+	if response.LocationInfo != nil {
+		place = strings.TrimSpace(strings.Split(response.LocationInfo.LocationName, ",")[0])
+	}
+	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+		CallbackQueryID: cb.ID,
+		Text:            fmt.Sprintf(l("weather.location-saved"), place),
+	})
 }

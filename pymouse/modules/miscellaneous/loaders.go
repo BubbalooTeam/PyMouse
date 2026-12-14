@@ -26,4 +26,5 @@ func LoadModule(bS *client.BotStruct) {
 	// Weather Handlers
 	bS.Handler.Handle(weather.WeatherHandler, telegram.Command("weather", bS.Client.Username()))
 	bS.Handler.Handle(weather.WeatherExtendCallback, th.CallbackDataMatches(regexp.MustCompile(`^weather\|extend\|(.*)$`)))
+	bS.Handler.Handle(weather.WeatherSaveLocationCallback, th.CallbackDataMatches(regexp.MustCompile(`^weather\|save\|(.*)$`)))
 }

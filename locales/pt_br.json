@@ -380,6 +380,9 @@
         "forecast": "Previsão",
         "extend": "Extender",
         "extend-expired": "Os dados deste cartão expiraram. Envie /weather novamente.",
+        "back": "Voltar",
+        "save-location": "Salvar Local",
+        "location-saved": "Local salvo: %s",
         "checkers": {
             "location-not-found": "<b>Localização não encontrada.</b>",
             "location-not-provided": "<b>A localização não foi fornecida para mim.</b>\n\n<b>Uso:</b> <code>/weather São Paulo</code>"

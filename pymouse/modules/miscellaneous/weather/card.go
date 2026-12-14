@@ -886,7 +886,6 @@ func RenderWeatherToken(token string, extended bool, l func(string) string) (str
 		return "", fmt.Errorf("weather card expired")
 	}
 	options.Extended = extended
-	options.Style = WeatherStyleRedesign
 	path, err := MakeWeatherInterface(resp, l, options)
 	if err != nil {
 		return "", err
