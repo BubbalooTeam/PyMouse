@@ -52,6 +52,7 @@ type DeviceCatalogProgress struct {
 	PendingPages         []PendingCatalogPage   `bson:"pending_pages"`
 	CompletedPages       []CompletedCatalogPage `bson:"completed_pages"`
 	CycleNewDevices      int                    `bson:"cycle_new_devices"`
+	NextRefreshAt        time.Time              `bson:"next_refresh_at,omitempty"`
 }
 
 type PendingCatalogPage struct {

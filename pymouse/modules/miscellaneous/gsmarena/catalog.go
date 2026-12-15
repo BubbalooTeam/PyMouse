@@ -97,9 +97,11 @@ func UpdateDeviceCatalogBatch() error {
 			logCatalogCycleComplete(nextProgress.CycleNewDevices)
 			completeRefreshCycle(&nextProgress)
 			nextProgress.CycleNewDevices = 0
+			nextProgress.NextRefreshAt = time.Now().Add(5 * 24 * time.Hour)
 		} else if progress.Mode == "backfill" && nextProgress.Mode == "refresh" {
 			logCatalogCycleComplete(nextProgress.CycleNewDevices)
 			nextProgress.CycleNewDevices = 0
+			nextProgress.NextRefreshAt = time.Now().Add(5 * 24 * time.Hour)
 		}
 		nextProgress.NextBatchAt = nextCatalogBatchCheck(time.Now())
 		return repositories.SaveDeviceCatalogProgress(nextProgress)
@@ -232,6 +234,7 @@ func UpdateDeviceCatalogBatch() error {
 			if progress.Mode == "refresh" {
 				logCatalogCycleComplete(progress.CycleNewDevices)
 				progress.CycleNewDevices = 0
+				progress.NextRefreshAt = time.Now().Add(5 * 24 * time.Hour)
 			}
 		}
 	} else {
@@ -239,6 +242,7 @@ func UpdateDeviceCatalogBatch() error {
 			logCatalogCycleComplete(progress.CycleNewDevices)
 			completeRefreshCycle(&progress)
 			progress.CycleNewDevices = 0
+			progress.NextRefreshAt = time.Now().Add(5 * 24 * time.Hour)
 			if err := repositories.SaveDeviceCatalogProgress(progress); err != nil && len(results) > 0 {
 				results[len(results)-1].err = err
 			}

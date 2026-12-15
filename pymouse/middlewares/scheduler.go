@@ -77,6 +77,9 @@ func refreshDeviceCatalogBatch(update func() error, startup bool) {
 	}
 	if !retryDue {
 		if !incomplete {
+			if !progress.NextRefreshAt.IsZero() && now.Before(progress.NextRefreshAt) {
+				return
+			}
 			if found && now.Sub(lastUpdated) < deviceCatalogRefreshInterval {
 				return
 			}

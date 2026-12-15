@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"context"
 	"sync"
 	"time"
 
@@ -30,36 +31,50 @@ func GetAllDevices() ([]models.DeviceSearchResult, time.Time, bool) {
 }
 
 func GetDeviceSpecs(deviceID string) (*models.DeviceSpecs, bool) {
+	collection := database.NewMongoCollection("device_specs")
+	var specs models.DeviceSpecs
+	err := collection.FindOne(bson.M{"_id": deviceID}).Decode(&specs)
+	if err == nil {
+		return &specs, true
+	}
+	if err != mongo.ErrNoDocuments {
+		logrus.Errorf("Failed to read cached device specifications for %s: %v", deviceID, err)
+		return nil, false
+	}
+
+	// Read and migrate entries written by older versions in the catalog document.
 	var catalog models.DeviceDatabase
-	err := database.NewMongoCollection("device").FindOne(bson.M{"_id": deviceCatalogID}).Decode(&catalog)
+	err = database.NewMongoCollection("device").FindOne(bson.M{"_id": deviceCatalogID}).Decode(&catalog)
 	if err != nil {
 		if err != mongo.ErrNoDocuments {
 			logrus.Errorf("Failed to read cached device specifications for %s: %v", deviceID, err)
 		}
 		return nil, false
 	}
-	specs, found := catalog.Specs[deviceID]
+	legacySpecs, found := catalog.Specs[deviceID]
 	if !found {
 		return nil, false
 	}
-	return &specs, true
+	if err := SaveDeviceSpecs(deviceID, &legacySpecs); err != nil {
+		logrus.Errorf("Failed to migrate cached device specifications for %s: %v", deviceID, err)
+		return &legacySpecs, true
+	}
+	_, _ = database.NewMongoCollection("device").Collection.UpdateOne(
+		context.Background(), bson.M{"_id": deviceCatalogID}, bson.M{"$unset": bson.M{"specs." + deviceID: ""}})
+	return &legacySpecs, true
 }
 
 func SaveDeviceSpecs(deviceID string, specs *models.DeviceSpecs) error {
-	return database.NewMongoCollection("device").UpdateOne(
-		bson.M{"_id": deviceCatalogID},
-		bson.M{"specs." + deviceID: specs},
-	)
+	data := bson.M{"name": specs.Name, "url": specs.URL, "image_url": specs.ImageURL, "phone_details": specs.PhoneDetails,
+		"updated_at": specs.UpdatedAt, "retry_at": specs.RetryAt}
+	return database.NewMongoCollection("device_specs").UpdateOne(bson.M{"_id": deviceID}, data)
 }
 
 func UpdateDeviceSpecsRefreshFailure(deviceID string, updatedAt, retryAt time.Time) error {
-	return database.NewMongoCollection("device").UpdateOne(
-		bson.M{"_id": deviceCatalogID},
-		bson.M{
-			"specs." + deviceID + ".updated_at": updatedAt,
-			"specs." + deviceID + ".retry_at":   retryAt,
-		},
-	)
+	return database.NewMongoCollection("device_specs").UpdateOne(bson.M{"_id": deviceID}, bson.M{
+		"updated_at": updatedAt,
+		"retry_at":   retryAt,
+	})
 }
 
 func UpdateDeviceCatalogLastUpdated(updatedAt time.Time) error {
@@ -110,6 +125,7 @@ func SaveDeviceCatalogProgress(progress models.DeviceCatalogProgress) error {
 			"pending_pages":          progress.PendingPages,
 			"completed_pages":        progress.CompletedPages,
 			"cycle_new_devices":      progress.CycleNewDevices,
+			"next_refresh_at":        progress.NextRefreshAt,
 		},
 	)
 }
