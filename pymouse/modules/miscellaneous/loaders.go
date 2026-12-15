@@ -14,17 +14,25 @@ import (
 )
 
 func LoadModule(bS *client.BotStruct) {
+	middlewares.Control.RegisterModule("miscellaneous", "Miscellaneous", true,
+		middlewares.Control.WithSubmodules(
+			middlewares.Control.Submodule("GSMArena", middlewares.Control.WithCommands("d")),
+			middlewares.Control.Submodule("Translator", middlewares.Control.WithCommands("tr")),
+			middlewares.Control.Submodule("Upload", middlewares.Control.WithCommands("upload")),
+			middlewares.Control.Submodule("Weather", middlewares.Control.WithCommands("weather")),
+		),
+	)
 	middlewares.Help.RegisterHelp("Miscellaneous", middlewares.Help.WithSubmodules("GSMArena", "Translator", "Upload", "Weather"))
 	// GSMArena Handlers
-	bS.Handler.Handle(gsmarena.DeviceSearch, telegram.Command("d", bS.Client.Username()))
-	bS.Handler.Handle(gsmarena.DeviceSearchPagination, th.CallbackDataMatches(regexp.MustCompile(`^gsm_page\|(.*)$`)))
-	bS.Handler.Handle(gsmarena.DeviceSearchSelect, th.CallbackDataMatches(regexp.MustCompile(`^d\|(.*)$`)))
+	bS.Handler.Handle(gsmarena.DeviceSearch, th.And(telegram.Command("d", bS.Client.Username()), telegram.DisableAbleHandle("miscellaneous", "gsmarena.d")))
+	bS.Handler.Handle(gsmarena.DeviceSearchPagination, th.And(th.CallbackDataMatches(regexp.MustCompile(`^gsm_page\|(.*)$`)), telegram.DisableAbleHandle("miscellaneous", "gsmarena.d")))
+	bS.Handler.Handle(gsmarena.DeviceSearchSelect, th.And(th.CallbackDataMatches(regexp.MustCompile(`^d\|(.*)$`)), telegram.DisableAbleHandle("miscellaneous", "gsmarena.d")))
 	// Translator Handlers
-	bS.Handler.Handle(translator.Translate, telegram.Command("tr", bS.Client.Username()))
+	bS.Handler.Handle(translator.Translate, th.And(telegram.Command("tr", bS.Client.Username()), telegram.DisableAbleHandle("miscellaneous", "translator.tr")))
 	// Upload Handlers
-	bS.Handler.Handle(upload.Upload, telegram.Command("upload", bS.Client.Username()))
+	bS.Handler.Handle(upload.Upload, th.And(telegram.Command("upload", bS.Client.Username()), telegram.DisableAbleHandle("miscellaneous", "upload.upload")))
 	// Weather Handlers
-	bS.Handler.Handle(weather.WeatherHandler, telegram.Command("weather", bS.Client.Username()))
-	bS.Handler.Handle(weather.WeatherExtendCallback, th.CallbackDataMatches(regexp.MustCompile(`^weather\|extend\|(.*)$`)))
-	bS.Handler.Handle(weather.WeatherSaveLocationCallback, th.CallbackDataMatches(regexp.MustCompile(`^weather\|save\|(.*)$`)))
+	bS.Handler.Handle(weather.WeatherHandler, th.And(telegram.Command("weather", bS.Client.Username()), telegram.DisableAbleHandle("miscellaneous", "weather.weather")))
+	bS.Handler.Handle(weather.WeatherExtendCallback, th.And(th.CallbackDataMatches(regexp.MustCompile(`^weather\|extend\|(.*)$`)), telegram.DisableAbleHandle("miscellaneous", "weather.weather")))
+	bS.Handler.Handle(weather.WeatherSaveLocationCallback, th.And(th.CallbackDataMatches(regexp.MustCompile(`^weather\|save\|(.*)$`)), telegram.DisableAbleHandle("miscellaneous", "weather.weather")))
 }

@@ -26,6 +26,18 @@ func Media(name string) th.Predicate {
 	}
 }
 
+func DisableAbleHandle(module, feature string) th.Predicate {
+	return func(_ context.Context, update telego.Update) bool {
+		var chatID int64
+		if update.Message != nil {
+			chatID = update.Message.Chat.ID
+		} else if update.CallbackQuery != nil && update.CallbackQuery.Message != nil {
+			chatID = update.CallbackQuery.Message.GetChat().ID
+		}
+		return chatID == 0 || middlewares.Control.IsEnabled(chatID, module, feature)
+	}
+}
+
 func Command(cmd string, botUsername string) th.Predicate {
 	prefixes := []string{"/", "!"}
 	cmd = strings.ToLower(cmd)

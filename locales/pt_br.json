@@ -25,6 +25,7 @@
         "about": "ℹ️ Sobre",
         "back": "Voltar",
         "change-language": "🌐 Alterar idioma",
+        "music-settings": "Música",
         "channel-news": "📬️ Notícias do PyMouse",
         "create-lastfm": "🎧 Criar conta do Last.fm",
         "create-listenbrainz": "🎧 Criar conta do ListenBrainz",
@@ -37,6 +38,9 @@
         "privacy": "🔒️ Privacidade",
         "privacy-policy": "🔒️ Política de Privacidade",
         "source-code": "📦️ Código Fonte (GitHub)"
+        ,"settings-user": "Configurações do usuário"
+        ,"settings-group": "Configurações do grupo"
+        ,"auto-media": "Auto-mídias"
     },
     "chat-type": {
         "checkers": {
@@ -113,12 +117,19 @@
         },
         "checkers": {
             "not-for-you": "O botão de seleção/paginação de modelo de dispositivo listado pela GSMarena não é direcionado para você.",
-            "search-expired": "A sua pesquisa expirou. Por favor, realize uma nova pesquisa para acessar os dispositivos."
+            "search-expired": "A sua pesquisa expirou. Por favor, realize uma nova pesquisa para acessar os dispositivos.",
+            "invalid-selection": "Esta seleção é inválida. Faça uma nova pesquisa pelo dispositivo.",
+            "device-fetch-failed": "Não foi possível carregar os detalhes deste dispositivo. Tente novamente mais tarde.",
+            "rate-limited": "A GSMArena está limitando as consultas no momento. Tente novamente mais tarde.",
+            "update-failed": "Não foi possível atualizar esta mensagem. Tente fazer uma nova pesquisa."
         },
         "reason": {
             "device-lister": "Foram retornados <b>%d dispositivos</b> com a consulta <b>%s</b>, escolha um modelo destes dispositivos usando os botões abaixo.",
             "device-not-provided": "<b>O dispositivo não foi fornecido para mim.</b>\n\n<b>Uso:</b> <code>/d S24 Ultra</code>",
-            "device-not-found": "<b>Dispositivo não encontrado.</b>"
+            "device-not-found": "<b>Dispositivo não encontrado.</b>",
+            "search-failed": "<b>Não foi possível pesquisar dispositivos na GSMArena agora. Tente novamente mais tarde.</b>",
+            "device-fetch-failed": "<b>Não foi possível carregar os detalhes deste dispositivo. Tente novamente mais tarde.</b>",
+            "rate-limited": "<b>A GSMArena está limitando as consultas no momento. Tente novamente mais tarde.</b>"
         }
     },
     "help": {
@@ -320,18 +331,20 @@
     "settings": {
         "text": "<b>Olá, meu nome é %s e seja bem-vindo à página de configurações!</b>\n\nAqui, você pode configurar e personalizar o funcionamento do bot. Utilize os botões de navegação abaixo para explorar todas as opções disponíveis e ajustar as configurações conforme suas necessidades.",
         "admin-text": "\n\n<i>ℹ️ Como administrador, você também tem acesso a opções adicionais que permitem configurar e gerenciar o funcionamento do bot neste chat. Essas configurações podem afetar todos os membros, portanto, utilize-as com cuidado.</i>",
-        "user-config": "Config. de usuário",
-        "group-config": "Config. do grupo",
         "user-settings": "Suas configurações pessoais",
         "user-description": "Estas preferências pertencem à sua conta e valem quando você usa o bot, inclusive em grupos.",
-        "user-settings-owner-only": "Somente quem abriu estas configurações pessoais pode alterá-las.",
+        "user-private-only": "As configurações pessoais estão disponíveis somente no chat privado com o bot.",
         "group-settings": "Configurações do grupo",
         "group-description": "Estas opções afetam todos neste grupo. Somente administradores podem alterá-las.",
         "media": "Mídia",
         "auto-media": "Auto-mídias",
         "auto-media-description": "Controle o download automático de links de redes sociais neste grupo. Ative ou desative cada rede abaixo.",
-        "media-tiktok": "TikTok",
-        "streaming": "Streaming",
+        "disable-enable": "Ativar/desativar recursos",
+        "disable-enable-description": "Escolha um módulo e altere o estado dos seus comandos e recursos. Somente administradores podem mudar estas opções.",
+        "admin-only": "Somente administradores podem alterar estas configurações.",
+        "disable-enable-not-found": "Módulo ou recurso não encontrado.",
+        "streaming": "Preferências de música",
+        "streaming-description": "Defina o estilo dos cartões Tocando agora e escolha o serviço usado nos comandos do Last.fm.",
         "integrations": "Integrações de Streaming",
         "style": "Estilo do cartão",
         "styles": {

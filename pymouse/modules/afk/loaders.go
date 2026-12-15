@@ -10,6 +10,7 @@ import (
 )
 
 func LoadModule(bS *client.BotStruct) {
+	middlewares.Control.RegisterModule("afk", "AFK", true, middlewares.Control.WithCommands("afk"))
 	middlewares.Help.RegisterHelp("AFK")
 	bS.Handler.Handle(SetAway, telegohandler.Or(
 		telegram.Command("afk", bS.Client.Username()),

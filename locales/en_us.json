@@ -25,6 +25,7 @@
         "about": "ℹ️ About",
         "back": "Back",
         "change-language": "🌐 Change your language",
+        "music-settings": "Music",
         "channel-news": "📬️ PyMouse News",
         "create-lastfm": "🎧 Create Last.fm account",
         "create-listenbrainz": "🎧 Create ListenBrainz account",
@@ -37,6 +38,9 @@
         "privacy": "🔒️ Privacy",
         "privacy-policy": "🔒️ Privacy Policy",
         "source-code": "📦️ Source Code (GitHub)"
+        ,"settings-user": "User settings"
+        ,"settings-group": "Group settings"
+        ,"auto-media": "Auto-media"
      },
     "chat-type": {
         "checkers": {
@@ -113,12 +117,19 @@
         },
         "checkers": {
             "not-for-you": "The device model selection/pagination button listed by GSMarena is not targeted at you.",
-            "search-expired": "Your search has expired. Please perform a new search to access the devices."
+            "search-expired": "Your search has expired. Please perform a new search to access the devices.",
+            "invalid-selection": "This selection is invalid. Search for the device again.",
+            "device-fetch-failed": "Could not load this device's details. Please try again later.",
+            "rate-limited": "GSMArena is rate limiting requests right now. Please try again later.",
+            "update-failed": "Could not update this message. Please run a new search."
         },
         "reason": {
             "device-lister": "I was returned <b>%d devices</b> with the query <b>%s</b>, choose a model from these devices using the buttons below.",
             "device-not-provided": "<b>The device was not provided to me.</b>\n\n<b>Usage:</b> <code>/d S24 Ultra</code>",
-            "device-not-found": "<b>Device not found.</b>"
+            "device-not-found": "<b>Device not found.</b>",
+            "search-failed": "<b>Could not search GSMArena devices right now. Please try again later.</b>",
+            "device-fetch-failed": "<b>Could not load this device's details. Please try again later.</b>",
+            "rate-limited": "<b>GSMArena is rate limiting requests right now. Please try again later.</b>"
         }
     },
     "help": {
@@ -317,18 +328,20 @@
     "settings": {
         "text": "<b>Hello, my name is %s and welcome to the settings page!</b>\n\nHere, you can configure and customize how the bot works. Use the navigation buttons below to explore all available options and adjust the settings to your needs.",
         "admin-text": "\n\n<i>ℹ️ As an administrator, you also have access to additional options to configure and manage how the bot works in this chat. These settings may affect all members, so please use them carefully.</i>",
-        "user-config": "User settings",
-        "group-config": "Group settings",
         "user-settings": "Your personal settings",
         "user-description": "These preferences belong to your account and apply when you use the bot, including in groups.",
-        "user-settings-owner-only": "Only the person who opened these personal settings can change them.",
+        "user-private-only": "Personal settings are only available in a private chat with the bot.",
         "group-settings": "Group settings",
         "group-description": "These options affect everyone in this chat. Only group administrators can change them.",
         "media": "Media",
         "auto-media": "Automatic media",
         "auto-media-description": "Control whether links to supported social networks are downloaded automatically in this group. Turn individual networks on or off below.",
-        "media-tiktok": "TikTok",
-        "streaming": "Streaming",
+        "disable-enable": "Enable/disable features",
+        "disable-enable-description": "Choose a module and change the state of its commands and resources. Only administrators can change these options.",
+        "admin-only": "Only administrators can change these settings.",
+        "disable-enable-not-found": "Module or feature not found.",
+        "streaming": "Music preferences",
+        "streaming-description": "Set your now-playing card style and choose which service handles your Last.fm commands.",
         "integrations": "Streaming integrations",
         "style": "Card style",
         "styles": {

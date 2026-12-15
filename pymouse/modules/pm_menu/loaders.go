@@ -37,7 +37,14 @@ func LoadModule(bS *client.BotStruct) {
 	// Start Handlers
 	bS.Handler.Handle(start.StartMessage, telegram.Command("start", bS.Client.Username()))
 	bS.Handler.Handle(start.StartBackCallback, th.CallbackDataMatches(regexp.MustCompile(`^StartBack$`)))
-	// Settings menu: /settings -> modules -> now listening -> options.
+	// Settings callbacks
 	bS.Handler.Handle(settings.SettingsMessage, telegram.Command("settings", bS.Client.Username()))
-	bS.Handler.Handle(settings.SettingsCallback, th.CallbackDataMatches(regexp.MustCompile(`^(?:settings\|.*|SettingsBack|SettingsGroupBack|SettingsUserBack)$`)))
+	bS.Handler.Handle(settings.StreamingConfigButtonCallback, th.CallbackDataMatches(regexp.MustCompile(`^StreamingConfig\|(.*)$`)))
+	bS.Handler.Handle(settings.StreamingConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^StreamingConfigMenu$`)))
+	bS.Handler.Handle(settings.WeatherConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^WeatherConfigMenu$`)))
+	bS.Handler.Handle(settings.WeatherConfigButtonCallback, th.CallbackDataMatches(regexp.MustCompile(`^WeatherConfig\|(.*)$`)))
+	bS.Handler.Handle(settings.MediaConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^MediaConfigMenu$`)))
+	bS.Handler.Handle(settings.MediaConfigButtonCallback, th.CallbackDataMatches(regexp.MustCompile(`^MediaConfig\|(.*)$`)))
+	bS.Handler.Handle(settings.DisableAbleMenu, th.CallbackDataMatches(regexp.MustCompile(`^DisableAbleMenu\$.*$`)))
+	bS.Handler.Handle(settings.SettingsRootCallback, th.CallbackDataMatches(regexp.MustCompile(`^SettingsMenu$`)))
 }

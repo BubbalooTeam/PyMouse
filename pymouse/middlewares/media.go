@@ -8,7 +8,7 @@ import (
 
 type MediaEntry struct {
 	Key            string
-	LabelI18n      string
+	Name           string
 	DefaultEnabled bool
 }
 
@@ -23,14 +23,17 @@ func NewMedia() *MediaMiddleware {
 	return &MediaMiddleware{entries: make(map[string]MediaEntry)}
 }
 
-func (m *MediaMiddleware) Register(key, labelI18n string, defaultEnabled bool) {
+func (m *MediaMiddleware) Register(key, name string, defaultEnabled bool) {
 	key = strings.ToLower(strings.TrimSpace(key))
 	if key == "" {
 		return
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.entries[key] = MediaEntry{Key: key, LabelI18n: labelI18n, DefaultEnabled: defaultEnabled}
+	if strings.TrimSpace(name) == "" {
+		name = key
+	}
+	m.entries[key] = MediaEntry{Key: key, Name: name, DefaultEnabled: defaultEnabled}
 }
 
 func (m *MediaMiddleware) Get(key string) (MediaEntry, bool) {

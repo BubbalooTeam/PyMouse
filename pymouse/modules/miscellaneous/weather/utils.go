@@ -133,10 +133,10 @@ type WeatherOptions struct {
 }
 
 func NormalizeWeatherStyle(style string) WeatherCardStyle {
-	if WeatherCardStyle(style) == WeatherStyleRedesign {
-		return WeatherStyleRedesign
+	if WeatherCardStyle(style) == WeatherStyleClassic {
+		return WeatherStyleClassic
 	}
-	return WeatherStyleClassic
+	return WeatherStyleRedesign
 }
 
 type cachedWeather struct {
