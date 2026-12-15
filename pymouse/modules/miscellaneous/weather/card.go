@@ -642,15 +642,15 @@ func renderNormalCard(weather *WeatherResponse, l func(string) string, options W
 	c.drawSky(sky, cond, 1)
 	c.header(li, now.In(loc), 380)
 
-	// Icon tile.
-	c.roundRect(36, 75, 112, 112, 30, color.NRGBA{255, 255, 255, 143})
-	c.icon(obs.IconCode, 92, 131.6, 73)
+	// Icon tile (kept vertically centred on the temperature block).
+	c.roundRect(36, 81, 100, 100, 27, color.NRGBA{255, 255, 255, 143})
+	c.icon(obs.IconCode, 86, 131.6, 62)
 
 	// Temperature and condition.
-	c.text(fmt.Sprintf("%d%s", obs.Temperature, units.temp), 165.1, 139.0, wBold, 46, 0.93, alignLeft)
+	c.text(fmt.Sprintf("%d%s", obs.Temperature, units.temp), 153.1, 139.0, wBold, 46, 0.93, alignLeft)
 	phrase := obs.WXPhraseLong
-	psize := c.fitSize(phrase, wMedium, 21.3, 262)
-	c.text(phrase, 164.4, 160.0, wMedium, psize, 0.93*0.7, alignLeft)
+	psize := c.fitSize(phrase, wMedium, 21.3, 274)
+	c.text(phrase, 152.4, 160.0, wMedium, psize, 0.93*0.7, alignLeft)
 
 	// Stats block, right aligned.
 	rightX := 561.5
@@ -662,9 +662,10 @@ func renderNormalCard(weather *WeatherResponse, l func(string) string, options W
 		{fmt.Sprintf("%d %s", obs.WindSpeed, units.speed), tr(l, "wind"), 125.1, 139.0},
 		{fmt.Sprintf("%d%s", obs.TemperatureFeelsLike, units.temp), tr(l, "feelslike"), 157.1, 171.0},
 	}
+	// Secondary information: dimmed so the temperature stays the focus.
 	for _, st := range stats {
-		c.text(st.value, rightX, st.vy, wSemiBold, 18, 0.88, alignRight)
-		c.text(st.label, rightX, st.ly, wMedium, 13.2, 0.88, alignRight)
+		c.text(st.value, rightX, st.vy, wSemiBold, 18, 0.62, alignRight)
+		c.text(st.label, rightX, st.ly, wMedium, 13.2, 0.48, alignRight)
 	}
 
 	if showAlert {

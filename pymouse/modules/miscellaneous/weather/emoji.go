@@ -8,6 +8,7 @@ import (
 	"image/png"
 	"math"
 	"pymouse/pymouse/assets"
+	"sort"
 	"sync"
 
 	"github.com/disintegration/imaging"
@@ -205,11 +206,22 @@ func (e *emojiFont) glyphPNG(gid uint16) ([]byte, error) {
 		return nil, fmt.Errorf("bad CBLC")
 	}
 	numSizes := int(binary.BigEndian.Uint32(b[4:]))
+	// Visit the strikes from the largest ppem down, so the glyph is taken from
+	// the highest resolution bitmap available. The strikes are stored smallest
+	// first (20px in Apple Color Emoji), and taking the first match made the
+	// icons blurry once scaled up to the card size.
+	order := make([]int, 0, numSizes)
 	for s := 0; s < numSizes; s++ {
-		rec := 8 + s*48
-		if rec+48 > len(b) {
+		if 8+s*48+48 > len(b) {
 			break
 		}
+		order = append(order, s)
+	}
+	sort.SliceStable(order, func(i, j int) bool {
+		return b[8+order[i]*48+44] > b[8+order[j]*48+44]
+	})
+	for _, s := range order {
+		rec := 8 + s*48
 		arrOff := int(binary.BigEndian.Uint32(b[rec:]))
 		numSub := int(binary.BigEndian.Uint32(b[rec+8:]))
 		for i := 0; i < numSub; i++ {

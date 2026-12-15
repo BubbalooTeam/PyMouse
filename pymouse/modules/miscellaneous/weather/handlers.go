@@ -3,6 +3,7 @@ package weather
 import (
 	"fmt"
 	"os"
+	"pymouse/pymouse/database/models"
 	"pymouse/pymouse/database/repositories"
 	"pymouse/pymouse/helpers/i18n"
 	"pymouse/pymouse/helpers/utils"
@@ -35,7 +36,8 @@ func botDisplayName(ctx *telegohandler.Context) string {
 
 // weatherKeyboard builds the card buttons. The first one toggles between the
 // normal and the extended card ("Extender" / "Voltar"); "Salvar Local" is only
-// added when the user has the save-location option enabled.
+// added when the user has the save-location option enabled and the card is not
+// already for their saved location (see showSaveLocationButton).
 func weatherKeyboard(l func(string) string, token string, extended, saveLocation bool) *telego.InlineKeyboardMarkup {
 	label := l("weather.extend")
 	if extended {
@@ -50,6 +52,19 @@ func weatherKeyboard(l func(string) string, token string, extended, saveLocation
 		})
 	}
 	return &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{row}}
+}
+
+// sameLocation reports whether two location queries name the same place,
+// ignoring case and surrounding/repeated whitespace.
+func sameLocation(a, b string) bool {
+	return strings.EqualFold(strings.Join(strings.Fields(a), " "), strings.Join(strings.Fields(b), " "))
+}
+
+// showSaveLocationButton reports whether the "Salvar Local" button makes
+// sense: the option is enabled and the location is not already the user's
+// saved one.
+func showSaveLocationButton(settings models.WeatherSettings, query string) bool {
+	return settings.SaveLastLocation && !sameLocation(settings.LastLocation, query)
 }
 
 func WeatherHandler(ctx *telegohandler.Context, update telego.Update) error {
@@ -90,7 +105,7 @@ func WeatherHandler(ctx *telegohandler.Context, update telego.Update) error {
 		Style:        NormalizeWeatherStyle(settings.Style),
 		CivilDefense: settings.CivilDefense,
 		BotName:      botDisplayName(ctx),
-		SaveLocation: settings.SaveLastLocation,
+		SaveLocation: showSaveLocationButton(settings, weatherQuery),
 	}
 
 	response, err := GetWeatherResponse(weatherQuery, l, options)
@@ -121,8 +136,11 @@ func WeatherHandler(ctx *telegohandler.Context, update telego.Update) error {
 		return nil
 	}
 
-	if settings.SaveLastLocation && userID != 0 {
+	// The first searched location becomes the saved one; after that it only
+	// changes through the "Salvar Local" button.
+	if settings.SaveLastLocation && settings.LastLocation == "" && userID != 0 {
 		repositories.SetWeatherLastLocation(userID, weatherQuery)
+		options.SaveLocation = false
 	}
 
 	file, err := os.Open(filename)
@@ -143,7 +161,7 @@ func WeatherHandler(ctx *telegohandler.Context, update telego.Update) error {
 			ReplyParameters: &telego.ReplyParameters{
 				MessageID: update.Message.MessageID,
 			},
-			ReplyMarkup: weatherKeyboard(l, token, false, settings.SaveLastLocation),
+			ReplyMarkup: weatherKeyboard(l, token, false, options.SaveLocation),
 		},
 	)
 	return nil
@@ -221,7 +239,8 @@ func WeatherSaveLocationCallback(ctx *telegohandler.Context, update telego.Updat
 	chat := cb.Message.GetChat()
 	l := i18n.Locale(chat)
 
-	response, _, ok := GetCachedWeather(parts[2])
+	token := parts[2]
+	response, options, ok := GetCachedWeather(token)
 	if !ok || strings.TrimSpace(response.Query) == "" {
 		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
 			CallbackQueryID: cb.ID,
@@ -240,8 +259,23 @@ func WeatherSaveLocationCallback(ctx *telegohandler.Context, update telego.Updat
 	if response.LocationInfo != nil {
 		place = strings.TrimSpace(strings.Split(response.LocationInfo.LocationName, ",")[0])
 	}
-	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+	if err := ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
 		CallbackQueryID: cb.ID,
 		Text:            fmt.Sprintf(l("weather.location-saved"), place),
+	}); err != nil {
+		return err
+	}
+
+	// The location is now the saved one: drop the button from the card.
+	options.SaveLocation = false
+	updateCachedWeatherOptions(token, options)
+	_, err := ctx.Bot().EditMessageReplyMarkup(ctx, &telego.EditMessageReplyMarkupParams{
+		ChatID:      telegoutil.ID(chat.ID),
+		MessageID:   cb.Message.GetMessageID(),
+		ReplyMarkup: weatherKeyboard(l, token, options.Extended, false),
 	})
+	if err != nil && strings.Contains(err.Error(), "message is not modified") {
+		return nil
+	}
+	return err
 }
