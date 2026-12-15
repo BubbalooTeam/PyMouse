@@ -11,6 +11,7 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/PuerkitoBio/goquery"
@@ -57,7 +58,14 @@ var (
 	}
 	reAutocompleteURL = regexp.MustCompile(`AUTOCOMPLETE_LIST_URL\s*=\s*["']/([^"']+)["']`)
 	slugSanitizer     = regexp.MustCompile(`[\s\-/\.]+`)
+	nonAlphaNumeric   = regexp.MustCompile(`[^a-z0-9]+`)
 )
+
+var deviceCatalogCache struct {
+	sync.RWMutex
+	devices []GSMArenaDeviceSearchResult
+	expires time.Time
+}
 
 const (
 	GSMArenaBaseURL      = "https://www.gsmarena.com/%s"
@@ -172,7 +180,7 @@ func GetAllDevices() ([]GSMArenaDeviceSearchResult, error) {
 
 func searchDevice(query string) (*GSMArenaSearchResult, error) {
 	var results []GSMArenaDeviceSearchResult
-
+	query = normalizeDeviceName(query)
 	terms := strings.Fields(strings.ToLower(strings.TrimSpace(query)))
 	devices, err := loadAllDevices()
 	if err != nil {
@@ -180,12 +188,17 @@ func searchDevice(query string) (*GSMArenaSearchResult, error) {
 	}
 
 	for _, device := range devices {
-		if matchesTerms(strings.ToLower(device.Name), terms) {
+		if matchesDeviceName(device.Name, query, terms) {
 			results = append(results, device)
 		}
 	}
 	sort.SliceStable(results, func(i, j int) bool {
-		return deviceSearchScore(results[i].Name, terms) < deviceSearchScore(results[j].Name, terms)
+		scoreI := deviceSearchScore(results[i].Name, terms)
+		scoreJ := deviceSearchScore(results[j].Name, terms)
+		if scoreI == scoreJ {
+			return len(normalizeDeviceName(results[i].Name)) < len(normalizeDeviceName(results[j].Name))
+		}
+		return scoreI < scoreJ
 	})
 
 	return &GSMArenaSearchResult{
@@ -193,13 +206,67 @@ func searchDevice(query string) (*GSMArenaSearchResult, error) {
 	}, nil
 }
 
+func normalizeDeviceName(value string) string {
+	value = strings.ToLower(strings.TrimSpace(value))
+	return strings.Join(strings.Fields(nonAlphaNumeric.ReplaceAllString(value, " ")), " ")
+}
+
+func matchesDeviceName(name, query string, terms []string) bool {
+	normalizedName := normalizeDeviceName(name)
+	if query == "" {
+		return false
+	}
+	// Compact comparison handles missing spaces and punctuation, e.g. Hot50.
+	compactName := strings.ReplaceAll(normalizedName, " ", "")
+	compactQuery := strings.ReplaceAll(query, " ", "")
+	if strings.Contains(compactName, compactQuery) {
+		return true
+	}
+	nameTokens := strings.Fields(normalizedName)
+	// If the user added an identifier after a complete model name, keep a
+	// candidate whose full name appears at the start of the query.
+	queryTokens := strings.Fields(query)
+	if len(queryTokens) >= 2 {
+		for start := range nameTokens {
+			matched := 0
+			for start+matched < len(nameTokens) && matched < len(queryTokens) && nameTokens[start+matched] == queryTokens[matched] {
+				matched++
+			}
+			if matched == len(nameTokens)-start && matched >= 2 && !queryHasAttachedSuffix(nameTokens, queryTokens, start, matched) {
+				return true
+			}
+		}
+	}
+	for _, term := range terms {
+		found := false
+		for _, token := range nameTokens {
+			if token == term {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return false
+		}
+	}
+	return len(terms) > 0
+}
+
+func queryHasAttachedSuffix(nameTokens, queryTokens []string, start, matched int) bool {
+	if start+matched != len(nameTokens) || matched == len(queryTokens) || matched == 0 {
+		return false
+	}
+	nextQueryToken := queryTokens[matched]
+	lastNameToken := nameTokens[start+matched-1]
+	return strings.HasPrefix(nextQueryToken, lastNameToken) && len(nextQueryToken) > len(lastNameToken)
+}
+
 func deviceSearchScore(name string, terms []string) int {
-	nameTokens := strings.Fields(strings.ToLower(name))
+	nameTokens := strings.Fields(normalizeDeviceName(name))
 	score := 0
 	for _, term := range terms {
 		best := 1000
 		for _, token := range nameTokens {
-			token = strings.Trim(token, "()[]{}.,:;-/")
 			switch {
 			case token == term:
 				best = 0
@@ -219,7 +286,17 @@ func deviceSearchScore(name string, terms []string) int {
 }
 
 func loadAllDevices() ([]GSMArenaDeviceSearchResult, error) {
+	now := time.Now()
+	deviceCatalogCache.RLock()
+	if len(deviceCatalogCache.devices) > 0 && now.Before(deviceCatalogCache.expires) {
+		devices := deviceCatalogCache.devices
+		deviceCatalogCache.RUnlock()
+		return devices, nil
+	}
+	deviceCatalogCache.RUnlock()
+
 	if devices, _, found := repositories.GetAllDevices(); found && len(devices) > 0 {
+		cacheDeviceCatalog(devices, now)
 		return devices, nil
 	}
 
@@ -228,11 +305,19 @@ func loadAllDevices() ([]GSMArenaDeviceSearchResult, error) {
 		return nil, err
 	}
 	if len(devices) > 0 {
+		cacheDeviceCatalog(devices, now)
 		if err := repositories.MergeAllDevices(devices, time.Now()); err != nil {
 			logrus.Errorf("Failed to save GSMArena device catalog: %v", err)
 		}
 	}
 	return devices, nil
+}
+
+func cacheDeviceCatalog(devices []GSMArenaDeviceSearchResult, now time.Time) {
+	deviceCatalogCache.Lock()
+	deviceCatalogCache.devices = devices
+	deviceCatalogCache.expires = now.Add(10 * time.Minute)
+	deviceCatalogCache.Unlock()
 }
 
 func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
