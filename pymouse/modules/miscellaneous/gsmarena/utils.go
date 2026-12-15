@@ -9,6 +9,7 @@ import (
 	"pymouse/pymouse/helpers/rapidhttp"
 	"pymouse/pymouse/helpers/telegram"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -183,10 +184,38 @@ func searchDevice(query string) (*GSMArenaSearchResult, error) {
 			results = append(results, device)
 		}
 	}
+	sort.SliceStable(results, func(i, j int) bool {
+		return deviceSearchScore(results[i].Name, terms) < deviceSearchScore(results[j].Name, terms)
+	})
 
 	return &GSMArenaSearchResult{
 		Results: results,
 	}, nil
+}
+
+func deviceSearchScore(name string, terms []string) int {
+	nameTokens := strings.Fields(strings.ToLower(name))
+	score := 0
+	for _, term := range terms {
+		best := 1000
+		for _, token := range nameTokens {
+			token = strings.Trim(token, "()[]{}.,:;-/")
+			switch {
+			case token == term:
+				best = 0
+			case strings.HasPrefix(token, term):
+				if penalty := 10 + len(token) - len(term); penalty < best {
+					best = penalty
+				}
+			case strings.Contains(token, term):
+				if best > 100 {
+					best = 100
+				}
+			}
+		}
+		score += best
+	}
+	return score
 }
 
 func loadAllDevices() ([]GSMArenaDeviceSearchResult, error) {
