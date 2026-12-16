@@ -165,6 +165,7 @@
             },
             "miscellaneous": {
                 "miscellaneous": "O módulo Diversos reúne várias funcionalidades úteis que não se encaixam em outras categorias específicas. Ele inclui ferramentas e recursos variados que podem melhorar sua experiência com o bot, oferecendo soluções práticas para diferentes necessidades.",
+                "bigben": "O BIG BEN anuncia as horas em ponto no grupo com uma quantidade de BONGs correspondente à hora. Ele vem desativado por padrão. Use /bigben ou as configurações do grupo para configurá-lo.",
                 "gsmarena": "O módulo GSMArena permite que você acesse informações detalhadas sobre uma ampla variedade de dispositivos móveis. Você pode pesquisar especificações, recursos e análises de smartphones diretamente no chat, facilitando a comparação e a escolha do dispositivo ideal para você.\n\n<b>Comandos principais:</b>\n- /d [modelo do dispositivo]: Pesquisa informações sobre o dispositivo móvel especificado usando informações fornecidas pelo banco de dados do GSMArena.",
                 "translator": "O módulo Tradutor permite que você traduza textos para diferentes idiomas diretamente no chat. Com suporte a uma ampla variedade de idiomas, você pode facilmente obter traduções precisas e rápidas para se comunicar com pessoas de diferentes partes do mundo ou entender conteúdos em idiomas estrangeiros.\n\n<b>Comandos principais:</b>\n- /tr [código do idioma / PEP 639-1] [texto]: Traduz o texto fornecido para o idioma de destino especificado. Se nenhum idioma de destino for fornecido, o bot traduzirá para o idioma nativo do chat.\n• Você também pode usar este comando respondendo a uma mensagem, e o texto da mensagem respondida será traduzido para o idioma de destino especificado ou para o idioma nativo do chat, caso nenhum idioma de destino seja fornecido.",
                 "weather": "O módulo Clima fornece informações meteorológicas atualizadas para qualquer localização desejada. Você pode obter previsões do tempo, condições atuais e outros dados relevantes diretamente no chat, ajudando você a se planejar melhor para o dia.\n\n<b>Comandos principais:</b>\n- /weather | /clima [localização]: Obtém as condições climáticas atuais e a previsão para a localização especificada.",
@@ -201,6 +202,7 @@
             },
             "miscellaneous": {
                 "miscellaneous": "Diversos",
+                "bigben": "BIG BEN",
                 "gsmarena": "GSMArena",
                 "translator": "Tradutor",
                 "weather": "Clima",
@@ -435,5 +437,18 @@
         "not-saved": "<code>%s</code> não foi salvo. Tente novamente.",
         "reset": "Seus experimentos voltaram ao padrão.",
         "reset-failed": "Seus experimentos não foram redefinidos. Tente novamente."
+    },
+    "bigben": {
+        "enabled": "ativado",
+        "disabled": "desativado",
+        "status": "<b>BIG BEN</b> está %enabled%.\n<b>Fuso horário:</b> <code>%s</code>",
+        "timezone-set": "<b>Fuso horário do BIG BEN definido para:</b> <code>%s</code>",
+        "activate": "Ativar BIG BEN",
+        "timezone-title": "Fuso horário",
+        "reset-timezone": "Redefinir para SP",
+        "checkers": {
+            "invalid-timezone": "<b>Fuso horário inválido.</b>\nUse um identificador IANA, por exemplo: <code>America/Sao_Paulo</code>",
+            "usage": "<b>Uso:</b> <code>/bigben on|off|timezone America/Sao_Paulo</code>"
+        }
     }
 }

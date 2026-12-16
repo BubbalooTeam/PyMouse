@@ -2,14 +2,35 @@ package telegram
 
 import (
 	"context"
+	"errors"
 	"pymouse/pymouse/config"
 	"pymouse/pymouse/database/repositories"
 	"pymouse/pymouse/middlewares"
 	"strings"
 
 	"github.com/mymmrac/telego"
+	"github.com/mymmrac/telego/telegoapi"
 	th "github.com/mymmrac/telego/telegohandler"
 )
+
+func IsChatSendPermissionError(err error) bool {
+	var apiErr *telegoapi.Error
+	if !errors.As(err, &apiErr) || (apiErr.ErrorCode != 400 && apiErr.ErrorCode != 403) {
+		return false
+	}
+	description := strings.ToLower(apiErr.Description)
+	for _, reason := range []string{
+		"bot was blocked by the user", "bot was kicked", "bot is not a member",
+		"not enough rights", "have no rights", "chat_write_forbidden",
+		"bot can't send messages", "bot can\u2019t send messages", "user is deactivated",
+		"chat not found", "not enough permissions",
+	} {
+		if strings.Contains(description, reason) {
+			return true
+		}
+	}
+	return false
+}
 
 func Media(name string) th.Predicate {
 	entry, registered := middlewares.Media.Get(name)

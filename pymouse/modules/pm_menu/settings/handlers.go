@@ -143,22 +143,13 @@ func DisableAbleMenu(ctx *telegohandler.Context, update telego.Update) error {
 		parent := ""
 		if strings.Contains(key, ".") {
 			parts := strings.SplitN(key, ".", 2)
+			featureKey := parts[1]
 			for _, module := range registered {
 				if module.Key == parts[0] {
 					for _, feature := range module.Features {
-						if feature.Key == parts[1] {
+						if feature.Key == featureKey {
 							repositories.ToggleBotFeature(chat.ID, key, feature.DefaultEnabled, feature.Kind == "submodule")
 							parent = feature.ParentKey
-							if feature.Kind == "submodule" {
-								for _, child := range module.Features {
-									if child.ParentKey == feature.Key {
-										parent = feature.Key
-										break
-									}
-								}
-							} else {
-								parent = feature.ParentKey
-							}
 							break
 						}
 					}

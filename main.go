@@ -90,7 +90,7 @@ func main() {
 
 		botHandler.Stop()
 		logrus.Info("Bot handler stopped.")
-		middlewares.StopDeviceCatalogScheduler()
+		pymouse.StopSchedulers()
 
 		_, err = botClient.SendMessage(
 			ctx,

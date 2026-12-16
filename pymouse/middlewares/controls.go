@@ -34,8 +34,14 @@ type controlSubmodulesOption struct {
 }
 
 type controlSubmoduleOption struct {
-	name    string
-	options []any
+	name           string
+	options        []any
+	defaultEnabled bool
+}
+
+type controlResourceOption struct {
+	name           string
+	defaultEnabled bool
 }
 
 type controlItemsOption struct {
@@ -51,7 +57,20 @@ func (m *ControlMiddleware) WithSubmodules(items ...any) controlSubmodulesOption
 
 // Submodule describes a group and its children for RegisterModule options.
 func (m *ControlMiddleware) Submodule(name string, options ...any) controlSubmoduleOption {
-	return controlSubmoduleOption{name: name, options: options}
+	item := controlSubmoduleOption{name: name, defaultEnabled: true}
+	for _, option := range options {
+		if defaultEnabled, ok := option.(bool); ok {
+			item.defaultEnabled = defaultEnabled
+			continue
+		}
+		item.options = append(item.options, option)
+	}
+	return item
+}
+
+// Resource describes a resource under a Submodule, with its own default state.
+func (m *ControlMiddleware) Resource(name string, defaultEnabled bool) controlResourceOption {
+	return controlResourceOption{name: name, defaultEnabled: defaultEnabled}
 }
 
 func (m *ControlMiddleware) WithCommands(items ...string) controlItemsOption {
@@ -90,10 +109,12 @@ func (m *ControlMiddleware) registerOption(module, parent string, option any) {
 		if parent != "" {
 			key = Slug(parent) + "." + key
 		}
-		m.registerUnder(module, parent, item.name, item.name, "submodule", true)
+		m.registerUnder(module, parent, item.name, item.name, "submodule", item.defaultEnabled)
 		for _, child := range item.options {
 			m.registerOption(module, key, child)
 		}
+	case controlResourceOption:
+		m.registerUnder(module, parent, item.name, item.name, "resource", item.defaultEnabled)
 	case controlItemsOption:
 		for _, name := range item.items {
 			if item.kind == "command" {
