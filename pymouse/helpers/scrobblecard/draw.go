@@ -37,7 +37,7 @@ import (
 // color emoji font loaded from disk (see emoji.go).
 type Fonts struct {
 	OpenSans string
-	// Rounded is SF Pro Rounded Semibold, the general-purpose face.
+	// Rounded is Inter SemiBold, the general-purpose face.
 	Rounded string
 	Arial   string
 	// Unicode covers Latin/Cyrillic/Greek (used when text is non-ASCII
@@ -409,7 +409,7 @@ func DrawScrobbleWithOptions(
 	arial23 := loadFont(fonts.Arial, 17)
 
 	// Pan-Unicode fallbacks for non-Latin scripts.
-	// The Latin-only fonts (SF Pro Rounded/OpenSans/Arial bundled here) do not
+	// The Latin-only fonts (Inter/OpenSans/Arial bundled here) do not
 	// carry Cyrillic, Greek or CJK glyphs, so those runes render as
 	// nothing. We swap in a font that actually covers the script:
 	//   - any CJK rune  -> CJK font (also covers Latin/Cyrillic, so a
@@ -557,7 +557,7 @@ func processArtists(artistName string) (string, bool) {
 }
 
 // faceSupportsText reports whether every rune in s has a glyph in face. This
-// keeps accented Latin (very common in track titles) on SF Pro Rounded instead
+// keeps accented Latin (very common in track titles) on Inter instead
 // of unnecessarily falling back to a pan-Unicode font.
 func faceSupportsText(face font.Face, s string) bool {
 	ot, ok := face.(*opentype.Face)
@@ -652,8 +652,8 @@ func drawNewCard(
 	squareCover bool,
 ) {
 	const (
-		titleBoldPath  = "fonts/SF-Pro-Rounded-Bold.otf"
-		titleHeavyPath = "fonts/SF-Pro-Rounded-Heavy.otf"
+		titleBoldPath  = "fonts/Inter-Bold.ttf"
+		titleHeavyPath = "fonts/Inter-ExtraBold.ttf"
 	)
 
 	sx := cardScaleX
@@ -667,7 +667,7 @@ func drawNewCard(
 	dc.DrawRectangle(0, 0, CardWidth, CardHeight)
 	dc.Fill()
 
-	// 2. Fonts: SF Pro Rounded Heavy (93% opacity) & Bold (38% opacity for
+	// 2. Fonts: Inter ExtraBold (93% opacity) & Bold (38% opacity for
 	// status). Sizes are the original 600x250 design values scaled to the
 	// output.
 	emoji := emojiFor(fonts.Emoji)
@@ -802,7 +802,7 @@ func drawCoverArt(dc *gg.Context, img image.Image, x, y, w, h, radius float64, c
 
 // drawAvatarInitial renders the fallback avatar used when the user has no
 // profile photo: a translucent rounded tile (same tint as the empty album
-// placeholder) with the first initial centred in SF Pro Rounded Black.
+// placeholder) with the first initial centred in Inter Black.
 func drawAvatarInitial(
 	dc *gg.Context,
 	username string,
@@ -815,7 +815,7 @@ func drawAvatarInitial(
 
 	initial := avatarInitial(username)
 	initialSize := size * 0.48
-	face := loadFont("fonts/SF-Pro-Rounded-Black.otf", initialSize)
+	face := loadFont("fonts/Inter-Black.ttf", initialSize)
 
 	var uniFace, cjkFace font.Face
 	if fonts.Unicode != "" {
@@ -948,10 +948,10 @@ func DrawRecentScrobble(downloadDir string, opts RecentOptions) (string, error) 
 	// 2. Header: avatar at (33,27), 49x49, rx=15.21; username and caption at
 	// x=95, baselines 52 and 68.
 	emoji := emojiFor(opts.Fonts.Emoji)
-	heavyUser := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", 21*sx)
+	heavyUser := loadFont("fonts/Inter-ExtraBold.ttf", 21*sx)
 	// Heavy is the primary face (titles, username, rank); Bold carries the
 	// secondary copy (caption, artist).
-	captionFace := loadFont("fonts/SF-Pro-Rounded-Bold.otf", 17.5*sx)
+	captionFace := loadFont("fonts/Inter-Bold.ttf", 17.5*sx)
 
 	var uniTitle, uniSub, cjkTitle, cjkSub font.Face
 	if opts.Fonts.Unicode != "" {
@@ -987,9 +987,9 @@ func DrawRecentScrobble(downloadDir string, opts RecentOptions) (string, error) 
 
 	// 3. Rows. Rank right-aligned at x=67, cover at x=95 (29x29, rx=7), text
 	// starting at x=137.5. Title baseline = rowTop+15.5, artist = rowTop+28.5.
-	heavyTitle := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", 17*sx)
-	boldArtist := loadFont("fonts/SF-Pro-Rounded-Bold.otf", 13.5*sx)
-	rankFace := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", 24*sx)
+	heavyTitle := loadFont("fonts/Inter-ExtraBold.ttf", 17*sx)
+	boldArtist := loadFont("fonts/Inter-Bold.ttf", 13.5*sx)
+	rankFace := loadFont("fonts/Inter-ExtraBold.ttf", 24*sx)
 	textX := 137.5 * sx
 	textMax := 400 * sx
 
@@ -1087,8 +1087,8 @@ func DrawTopList(
 	dc.Clear()
 
 	emoji := emojiFor(fonts.Emoji)
-	heavy := loadFont("fonts/SF-Pro-Rounded-Heavy.otf", 22)
-	rowFace := loadFont("fonts/SF-Pro-Rounded-Regular.otf", 18)
+	heavy := loadFont("fonts/Inter-ExtraBold.ttf", 22)
+	rowFace := loadFont("fonts/Inter-Regular.ttf", 18)
 
 	var uniFace, cjkFace font.Face
 	if fonts.Unicode != "" {

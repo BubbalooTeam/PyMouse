@@ -8,9 +8,9 @@ rem ---------------------------------------------------------------------------
 set "FONT_DIR=pymouse\assets\fonts"
 set "EMOJI_DIR=%FONT_DIR%\emoji"
 set "EMOJI_FILE=%EMOJI_DIR%\AppleColorEmoji-Linux.ttf"
-set "SF_ZIP_URL=https://github.com/sahibjotsaggu/San-Francisco-Pro-Fonts/archive/refs/heads/master.zip"
+set "INTER_ZIP_URL=https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"
 set "EMOJI_URL=https://github.com/samuelngs/apple-emoji-ttf/releases/latest/download/AppleColorEmoji-Linux.ttf"
-set "SF_FONTS=SF-Pro-Rounded-Black.otf SF-Pro-Rounded-Bold.otf SF-Pro-Rounded-Heavy.otf SF-Pro-Rounded-Regular.otf SF-Pro-Rounded-Semibold.otf"
+set "INTER_FONTS=Inter-Black.ttf Inter-Bold.ttf Inter-ExtraBold.ttf Inter-Medium.ttf Inter-Regular.ttf Inter-SemiBold.ttf"
 
 echo.
 echo  PyMouse - prepare
@@ -44,25 +44,25 @@ rem Fonts
 rem ===========================================================================
 :install_fonts
 if not exist "%FONT_DIR%" mkdir "%FONT_DIR%" >nul 2>&1
-set "MISSING_SF="
-set "MISSING_SF_COUNT=0"
-for %%F in (%SF_FONTS%) do (
+set "MISSING_INTER="
+set "MISSING_INTER_COUNT=0"
+for %%F in (%INTER_FONTS%) do (
     if not exist "%FONT_DIR%\%%F" (
-        set "MISSING_SF=!MISSING_SF! %%F"
-        set /a MISSING_SF_COUNT+=1
+        set "MISSING_INTER=!MISSING_INTER! %%F"
+        set /a MISSING_INTER_COUNT+=1
     )
 )
 set "MISSING_EMOJI=0"
 if not exist "%EMOJI_FILE%" set "MISSING_EMOJI=1"
 if exist "%EMOJI_FILE%" for %%A in ("%EMOJI_FILE%") do if %%~zA EQU 0 set "MISSING_EMOJI=1"
 
-if !MISSING_SF_COUNT! EQU 0 if !MISSING_EMOJI! EQU 0 (
+if !MISSING_INTER_COUNT! EQU 0 if !MISSING_EMOJI! EQU 0 (
     echo [ok] Card fonts are already in place.
     exit /b 0
 )
 
 echo Card fonts
-if !MISSING_SF_COUNT! GTR 0 echo   Missing SF Pro Rounded:!MISSING_SF!
+if !MISSING_INTER_COUNT! GTR 0 echo   Missing Inter:!MISSING_INTER!
 if !MISSING_EMOJI! EQU 1 echo   Missing Apple Color Emoji ^(optional, ~116 MB^)
 echo.
 
@@ -76,20 +76,20 @@ if errorlevel 1 (
 set "FONT_TMP=%TEMP%\pymouse-fonts-%RANDOM%%RANDOM%"
 mkdir "%FONT_TMP%" >nul 2>&1
 
-if !MISSING_SF_COUNT! GTR 0 (
-    echo Downloading SF Pro Rounded...
-    call :download "%SF_ZIP_URL%" "%FONT_TMP%\sf.zip"
+if !MISSING_INTER_COUNT! GTR 0 (
+    echo Downloading Inter...
+    call :download "%INTER_ZIP_URL%" "%FONT_TMP%\inter.zip"
     if errorlevel 1 (
-        echo [^^!] Could not download the SF Pro archive.
+        echo [^^!] Could not download the Inter archive.
     ) else (
-        call :extract_zip "%FONT_TMP%\sf.zip" "%FONT_TMP%\sf"
+        call :extract_zip "%FONT_TMP%\inter.zip" "%FONT_TMP%\inter"
         if errorlevel 1 (
-            echo [^^!] Could not extract the SF Pro archive.
+            echo [^^!] Could not extract the Inter archive.
         ) else (
-            for %%F in (%SF_FONTS%) do (
+            for %%F in (%INTER_FONTS%) do (
                 if not exist "%FONT_DIR%\%%F" (
-                    if exist "%FONT_TMP%\sf\San-Francisco-Pro-Fonts-master\%%F" (
-                        copy /y "%FONT_TMP%\sf\San-Francisco-Pro-Fonts-master\%%F" "%FONT_DIR%\%%F" >nul
+                    if exist "%FONT_TMP%\inter\extras\ttf\%%F" (
+                        copy /y "%FONT_TMP%\inter\extras\ttf\%%F" "%FONT_DIR%\%%F" >nul
                         echo [ok] Installed %%F
                     ) else (
                         echo [^^!] Could not find %%F in the archive.
@@ -126,11 +126,11 @@ if exist "%WINDIR%\Fonts\arial.ttf" set "SYS_FONT=%WINDIR%\Fonts\arial.ttf"
 if not defined SYS_FONT if exist "%WINDIR%\Fonts\segoeui.ttf" set "SYS_FONT=%WINDIR%\Fonts\segoeui.ttf"
 if not defined SYS_FONT if exist "%FONT_DIR%\arial.ttf" set "SYS_FONT=%FONT_DIR%\arial.ttf"
 
-for %%F in (%SF_FONTS%) do (
+for %%F in (%INTER_FONTS%) do (
     if not exist "%FONT_DIR%\%%F" (
         if defined SYS_FONT (
             copy /y "!SYS_FONT!" "%FONT_DIR%\%%F" >nul
-            echo [^^!] SF Pro Rounded unavailable; using a system font for %%F.
+            echo [^^!] Inter unavailable; using a system font for %%F.
         ) else (
             echo [x] No system font found for %%F.
         )

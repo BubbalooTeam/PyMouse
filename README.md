@@ -19,3 +19,10 @@
 - [MongoDB Database](https://mongodb.com)
 - [Telegram Bot Token](https://t.me/botfather)
 - Group for making entries on Telegram
+
+## 🎨 Card fonts and emoji
+
+Scrobble and weather cards use the bundled [Inter](https://rsms.me/inter/) family (SIL Open Font License, see `pymouse/assets/fonts/Inter-LICENSE.txt`). Color emoji in song names
+are optional: copy `AppleColorEmoji-Linux.ttf` to
+`pymouse/assets/fonts/emoji/AppleColorEmoji-Linux.ttf` (the file is too large to
+commit), and the card renderer will use it automatically.
