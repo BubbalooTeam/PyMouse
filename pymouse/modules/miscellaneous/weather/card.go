@@ -214,17 +214,14 @@ func (c *card) roundRect(x, y, w, h, r float64, col color.Color) {
 	c.dc.Fill()
 }
 
-// icon draws the weather icon as an emoji from AppleColorEmoji-Linux.ttf.
+// icon draws the weather icon using the bundled PNG icon set
+// (pymouse/assets/icons/weather/), resampled to size.
 func (c *card) icon(code int, cx, cy, size float64) {
 	if c.err != nil {
 		return
 	}
 	px := int(math.Round(c.s(size)))
-	img, err := emojiImage(emojiForIcon(code), px)
-	if err != nil {
-		c.err = err
-		return
-	}
+	img := GetIconImageSized(code, px)
 	c.dc.DrawImageAnchored(img, int(math.Round(c.s(cx))), int(math.Round(c.s(cy))), 0.5, 0.5)
 }
 
