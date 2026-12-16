@@ -2,11 +2,13 @@ package settings
 
 import (
 	"fmt"
+	"html"
 	"strings"
 
 	"pymouse/pymouse/database/repositories"
 	"pymouse/pymouse/helpers/admin"
 	"pymouse/pymouse/helpers/i18n"
+	"pymouse/pymouse/helpers/telegram"
 	"pymouse/pymouse/middlewares"
 
 	"github.com/mymmrac/telego"
@@ -21,7 +23,7 @@ func SettingsMessage(ctx *telegohandler.Context, update telego.Update) error {
 	chatID := update.Message.Chat.ID
 	chat := update.Message.Chat
 	l := i18n.Locale(chat)
-	text := fmt.Sprintf(l("settings.text"), ctx.Bot().Username())
+	text := fmt.Sprintf(l("settings.text"), html.EscapeString(telegram.BotDisplayName(ctx)))
 	showGroup := chat.Type != telego.ChatTypePrivate
 	if showGroup {
 		if !admin.CheckAdmin(ctx, update, ctx.Bot(), admin.PermChangeInfo, l) {
@@ -43,7 +45,7 @@ func SettingsRootCallback(ctx *telegohandler.Context, update telego.Update) erro
 	if showGroup && !admin.CheckAdmin(ctx, update, ctx.Bot(), admin.PermChangeInfo, l) {
 		return nil
 	}
-	text := fmt.Sprintf(l("settings.text"), ctx.Bot().Username())
+	text := fmt.Sprintf(l("settings.text"), html.EscapeString(telegram.BotDisplayName(ctx)))
 	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
 		ChatID:      telegoutil.ID(chat.ID),
 		MessageID:   cb.Message.GetMessageID(),

@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"context"
 	"pymouse/pymouse/database"
 	"pymouse/pymouse/database/models"
 	"strings"
@@ -334,4 +335,43 @@ func setMiscSettings(userID int64, settings models.MiscSettings) {
 		"settings.misc.redirect_lastfm_to_listenbrainz": settings.RedirectLastFMToListenBrainz,
 		"settings.misc.redirect_lastfm_to_statsfm":      settings.RedirectLastFMToStatsFM,
 	})
+}
+
+// GetUserExperiment returns the value the user set for an experiment and
+// whether they set one at all (unset means "use the experiment's default").
+func GetUserExperiment(userID int64, key string) (int, bool) {
+	ui := FindUser(userID, "")
+	if ui == nil || ui.Settings.Experiments == nil {
+		return 0, false
+	}
+	value, ok := ui.Settings.Experiments[key]
+	return value, ok
+}
+
+// SetUserExperiment stores the user's value for an experiment in their user
+// document (settings.experiments.<key>).
+func SetUserExperiment(userID int64, key string, value int) error {
+	users := database.NewMongoCollection("users")
+	return users.UpdateOne(bson.M{"user_id": userID}, bson.M{
+		"settings.experiments." + key: value,
+	})
+}
+
+// ResetUserExperiment removes the user's value for one experiment, so its
+// default applies again.
+func ResetUserExperiment(userID int64, key string) error {
+	return unsetUserField(userID, "settings.experiments."+key)
+}
+
+// ResetUserExperiments removes all of the user's experiment values.
+func ResetUserExperiments(userID int64) error {
+	return unsetUserField(userID, "settings.experiments")
+}
+
+func unsetUserField(userID int64, field string) error {
+	users := database.NewMongoCollection("users")
+	_, err := users.Collection.UpdateOne(context.Background(), bson.M{"user_id": userID}, bson.M{
+		"$unset": bson.M{field: ""},
+	})
+	return err
 }

@@ -426,5 +426,11 @@
             "invalid-url": "The provided link does not appear to be a TikTok URL.",
             "download-failed": "I couldn't download this TikTok post."
         }
+    },
+    "experiments": {
+        "saved": "<code>%s</code> saved: %s.",
+        "not-saved": "<code>%s</code> was not saved. Please try again.",
+        "reset": "Your experiments were reset to the defaults.",
+        "reset-failed": "Your experiments were not reset. Please try again."
     }
 }

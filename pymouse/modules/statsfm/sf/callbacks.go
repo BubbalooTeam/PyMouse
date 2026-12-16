@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"pymouse/pymouse/database/repositories"
+	"pymouse/pymouse/helpers/experiments"
 	"pymouse/pymouse/helpers/i18n"
 	"pymouse/pymouse/helpers/rapidhttp"
 	"pymouse/pymouse/helpers/scrobblecard"
@@ -168,8 +169,10 @@ func BackToNowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 		glabClient, scrobblecard.ScrobbleDir("statsfm"), imageURL, trackInfo.Track, trackInfo.Artist,
 		username, listeningText, false, "", "", fontSet(),
 		scrobblecard.CardOptions{
-			Style:  scrobblecard.CardStyle(settings.Style),
-			Avatar: scrobblecard.FetchAvatarForStyle(ctx, bot, ownerID, settings.Style),
+			Style:             scrobblecard.CardStyle(settings.Style),
+			Avatar:            scrobblecard.FetchAvatarForStyle(ctx, bot, ownerID, settings.Style),
+			ShowCoverProvider: experiments.Enabled(ownerID, experiments.CoverProviderVisible),
+			Platform:          "stats.fm",
 		},
 	)
 	if err != nil {

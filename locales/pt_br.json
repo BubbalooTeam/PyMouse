@@ -429,5 +429,11 @@
             "invalid-url": "O link informado não parece ser uma URL do TikTok.",
             "download-failed": "Não consegui baixar essa publicação do TikTok."
         }
+    },
+    "experiments": {
+        "saved": "<code>%s</code> salvo: %s.",
+        "not-saved": "<code>%s</code> não foi salvo. Tente novamente.",
+        "reset": "Seus experimentos voltaram ao padrão.",
+        "reset-failed": "Seus experimentos não foram redefinidos. Tente novamente."
     }
 }

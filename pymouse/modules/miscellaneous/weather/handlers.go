@@ -6,33 +6,15 @@ import (
 	"pymouse/pymouse/database/models"
 	"pymouse/pymouse/database/repositories"
 	"pymouse/pymouse/helpers/i18n"
+	"pymouse/pymouse/helpers/telegram"
 	"pymouse/pymouse/helpers/utils"
 	"strings"
-	"sync"
 
 	"github.com/mymmrac/telego"
 	"github.com/mymmrac/telego/telegohandler"
 	"github.com/mymmrac/telego/telegoutil"
 	"github.com/sirupsen/logrus"
 )
-
-var (
-	botNameOnce sync.Once
-	botName     string
-)
-
-// botDisplayName is the bot's display name, shown on the extended card.
-func botDisplayName(ctx *telegohandler.Context) string {
-	botNameOnce.Do(func() {
-		if me, err := ctx.Bot().GetMe(ctx); err == nil && me != nil {
-			botName = me.FirstName
-		}
-	})
-	if botName == "" {
-		return ctx.Bot().Username()
-	}
-	return botName
-}
 
 // weatherKeyboard builds the card buttons. The first one toggles between the
 // normal and the extended card ("Extender" / "Voltar"); "Salvar Local" is only
@@ -104,7 +86,7 @@ func WeatherHandler(ctx *telegohandler.Context, update telego.Update) error {
 	options := WeatherOptions{
 		Style:        NormalizeWeatherStyle(settings.Style),
 		CivilDefense: settings.CivilDefense,
-		BotName:      botDisplayName(ctx),
+		BotName:      telegram.BotDisplayName(ctx),
 		SaveLocation: showSaveLocationButton(settings, weatherQuery),
 	}
 

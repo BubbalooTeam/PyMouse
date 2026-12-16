@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"pymouse/pymouse/database/repositories"
+	"pymouse/pymouse/helpers/experiments"
 	"pymouse/pymouse/helpers/i18n"
 	"pymouse/pymouse/helpers/rapidhttp"
 	"pymouse/pymouse/helpers/scrobblecard"
@@ -86,8 +87,10 @@ func NowPlaying(ctx *telegohandler.Context, update telego.Update) error {
 		l("lastfm.nowplaying.loved"),
 		fontSet(),
 		scrobblecard.CardOptions{
-			Style:  scrobblecard.CardStyle(settings.Style),
-			Avatar: scrobblecard.FetchAvatarForStyle(ctx, bot, update.Message.From.ID, settings.Style),
+			Style:             scrobblecard.CardStyle(settings.Style),
+			Avatar:            scrobblecard.FetchAvatarForStyle(ctx, bot, update.Message.From.ID, settings.Style),
+			ShowCoverProvider: experiments.Enabled(update.Message.From.ID, experiments.CoverProviderVisible),
+			Platform:          "Last.fm",
 		},
 	)
 

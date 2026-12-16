@@ -16,6 +16,9 @@ type UserSettings struct {
 	NowListening NowListeningSettings `bson:"now_listening,omitempty" json:"now_listening,omitempty"`
 	Misc         MiscSettings         `bson:"misc,omitempty" json:"misc,omitempty"`
 	Weather      WeatherSettings      `bson:"weather,omitempty" json:"weather,omitempty"`
+	// Experiments holds the user's overrides for the experiments registered
+	// in helpers/experiments (experiment key -> value; 0 = disabled).
+	Experiments map[string]int `bson:"experiments,omitempty" json:"experiments,omitempty"`
 }
 
 type NowListeningSettings struct {

@@ -11,7 +11,10 @@ import (
 	"image/color"
 	"image/jpeg"
 	"math"
+	"net/url"
 	"os"
+	"path"
+	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -261,6 +264,19 @@ func DrawScrobble(
 type CardOptions struct {
 	Style  CardStyle
 	Avatar image.Image
+	// ShowCoverProvider draws the cover provider watermark (experiment
+	// 2026-12-lc-provider-visible).
+	ShowCoverProvider bool
+	// Platform is the music service the card is for ("Last.fm",
+	// "ListenBrainz", "stats.fm"), shown in the watermark.
+	Platform string
+	// SoundMatched tells whether the cover came from the sound-match search;
+	// nil when the platform has no sound match.
+	SoundMatched *bool
+	// ProviderStatus is drawn beside the watermark: each provider tried and
+	// its state when the cover is the placeholder, or whether each provider
+	// has the cover otherwise. Empty for platforms without providers.
+	ProviderStatus []string
 }
 
 // DrawScrobbleWithStyle is the style-aware entry point. Each style is kept
@@ -317,17 +333,16 @@ func DrawScrobbleWithOptions(
 		return "", err
 	}
 
-	req, err := grab.NewRequest(downloadDir, imgURL)
-	if err != nil {
-		fmt.Println("Failed to create download request for scrobble image.")
-		return "", err
-	}
-	resp := glabClient.Do(req)
-	if resp == nil || resp.Err() != nil {
+	// A failed download is not fatal: the card is drawn without the cover.
+	imgPath := ""
+	if req, reqErr := newCoverRequest(downloadDir, imgURL); reqErr != nil {
+		fmt.Printf("Failed to create download request for scrobble image: %v\n", reqErr)
+	} else if resp := glabClient.Do(req); resp.Err() != nil {
 		fmt.Printf("Failed to download scrobble image: %v\n", resp.Err())
-		return "", err
+		_ = os.Remove(resp.Filename)
+	} else {
+		imgPath = resp.Filename
 	}
-	imgPath := resp.Filename
 
 	// New and New-2 share the same card; New-2 only uses a square album cover.
 	if resolvedStyle == StyleNew || resolvedStyle == StyleNew2 {
@@ -336,6 +351,11 @@ func DrawScrobbleWithOptions(
 			coverImg = img
 		}
 		drawNewCard(dc, coverImg, opts.Avatar, songName, artistName, username, listening, fonts, resolvedStyle == StyleNew2)
+		if opts.ShowCoverProvider {
+			if opts.ShowCoverProvider {
+				drawProviderWatermark(dc, imgURL, fonts, opts)
+			}
+		}
 		return saveCardJPEG(dc, imgPath)
 	}
 
@@ -462,6 +482,7 @@ func DrawScrobbleWithOptions(
 
 	dc.Pop()
 
+	drawProviderWatermark(dc, imgURL, fonts, opts)
 	return saveCardJPEG(dc, imgPath)
 }
 
@@ -474,6 +495,26 @@ func scaleRect(r image.Rectangle) image.Rectangle {
 		int(float64(r.Max.X)*legacyScale),
 		int(float64(r.Max.Y)*legacyScale+legacyOffsetY),
 	)
+}
+
+// newCoverRequest builds a download request for a cover image with a unique
+// local filename. Cover URLs often share the same file name (every Deezer
+// cover ends in "500x500-...jpg"), and grab would otherwise try to resume or
+// reuse a leftover file with that name: failing with "bad content length",
+// or silently drawing the wrong cover.
+func newCoverRequest(downloadDir, imgURL string) (*grab.Request, error) {
+	ext := ".img"
+	if u, err := url.Parse(imgURL); err == nil {
+		if e := strings.ToLower(path.Ext(u.Path)); e != "" && len(e) <= 5 {
+			ext = e
+		}
+	}
+	req, err := grab.NewRequest(filepath.Join(downloadDir, uuid.NewString()+ext), imgURL)
+	if err != nil {
+		return nil, err
+	}
+	req.NoResume = true
+	return req, nil
 }
 
 func saveCardJPEG(dc *gg.Context, downloadedCoverPath string) (string, error) {
@@ -846,12 +887,13 @@ func DrawRecentScrobble(downloadDir string, opts RecentOptions) (string, error) 
 			covers[i] = img
 			continue
 		}
-		req, err := grab.NewRequest(downloadDir, e.Image)
+		req, err := newCoverRequest(downloadDir, e.Image)
 		if err != nil {
 			continue
 		}
 		resp := client.Do(req)
-		if resp == nil || resp.Err() != nil {
+		if resp.Err() != nil {
+			_ = os.Remove(resp.Filename)
 			continue
 		}
 		img, err := imaging.Open(resp.Filename)
