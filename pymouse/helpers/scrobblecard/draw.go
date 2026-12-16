@@ -352,9 +352,7 @@ func DrawScrobbleWithOptions(
 		}
 		drawNewCard(dc, coverImg, opts.Avatar, songName, artistName, username, listening, fonts, resolvedStyle == StyleNew2)
 		if opts.ShowCoverProvider {
-			if opts.ShowCoverProvider {
-				drawProviderWatermark(dc, imgURL, fonts, opts)
-			}
+			drawProviderWatermark(dc, imgURL, fonts, opts)
 		}
 		return saveCardJPEG(dc, imgPath)
 	}
@@ -482,7 +480,9 @@ func DrawScrobbleWithOptions(
 
 	dc.Pop()
 
-	drawProviderWatermark(dc, imgURL, fonts, opts)
+	if opts.ShowCoverProvider {
+		drawProviderWatermark(dc, imgURL, fonts, opts)
+	}
 	return saveCardJPEG(dc, imgPath)
 }
 
