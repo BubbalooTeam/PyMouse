@@ -167,6 +167,7 @@
                 "miscellaneous": "The Miscellaneous module includes a variety of useful features that don't fit into other specific categories. It contains tools and resources to enhance your experience with the bot, providing practical solutions for different needs.",
                 "bigben": "BIG BEN announces each hour in the group with a number of BONGs matching the hour. It is disabled by default. Use /bigben or the group settings to configure it.",
                 "gsmarena": "The GSMArena module allows you to access detailed information about a wide range of mobile devices. You can search for specifications, features, and reviews of smartphones directly in the chat, making it easier to compare and choose the ideal device for you.\n\n<b>Main commands:</b>\n- /d [device model]: Searches for information about the specified mobile device using data provided by the GSMArena database.",
+                "stickers": "The Stickers module lets you copy stickers (and photos) into your own sticker packs. Reply to a sticker or photo with /steal to add it to a pack; reply to a sticker from any set with /stealpack to copy the whole set.\n\n<b>Main commands:</b>\n- /steal | /kang [pack name] [emoji]: Adds the replied sticker or photo to one of your packs (your default one if no name is given).\n- /stealpack | /kangpack [pack name]: Copies every sticker from the replied sticker's set into one of your packs.\n- /getsticker: Sends the replied sticker back as a plain file, with its emoji, file ID and source pack.\n- /delsticker: Removes the replied sticker from one of your tracked packs.\n- /mypacks: Lists your tracked sticker packs.\n- /switch [index or name]: Sets your default pack.\n- /delpack [index or name]: Deletes one of your tracked packs entirely.",
                 "translator": "The Translator module allows you to translate text between different languages directly in the chat. You can specify the target language and the text you want to translate, and the bot will provide you with the translated version, making communication easier across language barriers.\n\n<b>Main commands:</b>\n- /tr [language code / PEP 639-1] [text]: Translates the provided text into the specified target language. If no target language is specified, it will be translated to the native language of the chat.\n• You can use this command by replying to a message, and the text of the replied message will be translated into the specified target language or the native language of the chat if no target language is provided.",
                 "weather": "The Weather module provides up-to-date weather information for any desired location. You can get weather forecasts, current conditions, and other relevant data directly in the chat, helping you plan your day better.\n\n<b>Main commands:</b>\n- /weather | /clima [location]: Gets the current weather conditions and forecast for the specified location.",
                 "upload": "The Upload module allows you to upload files to the chat using a direct URL. With a simple command, you can request the upload of any file available online, and the bot will take care of the download and upload process, sending the file directly to you in the chat.\n\n<b>Main commands:</b>\n- /upload [direct file URL]: Downloads the file from the provided URL and uploads it to the chat as a document."
@@ -201,6 +202,7 @@
                 "miscellaneous": "Miscellaneous",
                 "bigben": "BIG BEN",
                 "gsmarena": "GSMArena",
+                "stickers": "Stickers",
                 "translator": "Translator",
                 "weather": "Weather",
                 "upload": "Upload"
@@ -380,6 +382,65 @@
         "checkers": {
             "download-failed": "<b>Failed to download your file:</b> <blockquote>%v</blockquote>",
             "url-not-provided": "<b>The direct URL of the file was not provided to me.</b>\n\n<b>Usage:</b> <code>/upload https://example.com/file.jpg</code>"
+        }
+    },
+    "stickers": {
+        "default-pack-title": "%s's Stolen Pack",
+        "errors": {
+            "no-user": "<b>Could not identify your user.</b>",
+            "generic": "<b>Something went wrong. Please try again.</b>",
+            "fetch-failed": "<b>Could not fetch this sticker file.</b>",
+            "invalid-emoji": "<b>Invalid emoji provided.</b>",
+            "pack-not-found": "<b>That pack no longer exists.</b>",
+            "pack-full": "<b>That sticker pack is full.</b>",
+            "start-bot-first": "<b>I can't create a sticker pack for you yet. Start the bot in private first.</b>"
+        },
+        "steal": {
+            "usage": "<b>Reply to a sticker or photo first.</b>\n\n<b>Usage:</b> <code>/steal [pack name] [emoji]</code>",
+            "working": "<b>Stealing sticker...</b>",
+            "created": "<b>Created new sticker pack.</b>\nPack: <a href=\"%s\">%s</a>",
+            "saved": "<b>Sticker saved successfully.</b>\nPack: <a href=\"%s\">%s</a>"
+        },
+        "stealpack": {
+            "usage": "<b>Reply to a sticker from the source pack, and give it a pack name.</b>\n\n<b>Usage:</b> <code>/stealpack [pack name]</code>",
+            "working": "<b>Stealing sticker pack...</b>",
+            "progress": "<b>Stealing sticker pack...</b> <code>%d/%d</code>",
+            "source-gone": "<b>The source sticker pack no longer exists.</b>",
+            "none-added": "<b>Could not add any sticker from that pack.</b>",
+            "full": "<b>Target pack got full after %d sticker(s).</b>\nPack: <a href=\"%s\">%s</a>",
+            "partial": "<b>Added %d/%d sticker(s).</b> Skipped: <code>%d</code>\nPack: <a href=\"%s\">%s</a>",
+            "done": "<b>Sticker pack copied successfully.</b>\nPack: <a href=\"%s\">%s</a>"
+        },
+        "getsticker": {
+            "usage": "<b>Reply to a sticker first.</b>\n\n<b>Usage:</b> <code>/getsticker</code>",
+            "animated-unsupported": "<b>Animated stickers are not supported by this command.</b>",
+            "no-emoji": "none",
+            "caption": "Emoji: %s\nID: <code>%s</code>",
+            "caption-pack": "\nPack: <a href=\"%s\">%s</a>"
+        },
+        "delsticker": {
+            "usage": "<b>Reply to a sticker from your own pack first.</b>\n\n<b>Usage:</b> <code>/delsticker</code>",
+            "not-tracked": "<b>This sticker is not from one of your tracked packs.</b>",
+            "failed": "<b>Could not delete this sticker from the pack.</b>",
+            "done": "<b>Sticker deleted successfully from %s.</b>"
+        },
+        "mypacks": {
+            "none": "<b>You don't have any tracked sticker packs yet.</b>",
+            "header": "<b>%s's sticker packs:</b>",
+            "row": "%d. <a href=\"%s\">%s</a>",
+            "default-mark": "✓"
+        },
+        "switch": {
+            "usage": "<b>Choose a pack by index or name.</b>\n\n<b>Usage:</b> <code>/switch [index or name]</code>",
+            "not-found": "<b>Could not find a pack with index or name:</b> <code>%s</code>",
+            "already": "<b>%s is already your default pack.</b>",
+            "done": "<b>Default sticker pack changed to %s.</b>"
+        },
+        "delpack": {
+            "usage": "<b>Choose a pack by index or name.</b>\n\n<b>Usage:</b> <code>/delpack [index or name]</code>",
+            "not-found": "<b>Could not find a pack with index or name:</b> <code>%s</code>",
+            "failed": "<b>Could not delete this pack. Make sure the bot created it.</b>",
+            "done": "<b>Pack %s deleted successfully.</b>"
         }
     },
     "weather": {

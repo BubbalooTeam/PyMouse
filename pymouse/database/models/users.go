@@ -10,6 +10,16 @@ type UsersInformations struct {
 	LastFM       LastFMInformations       `bson:"lastfm,omitempty" json:"lastfm,omitempty"`
 	StatsFM      StatsFMInformations      `bson:"statsfm,omitempty" json:"statsfm,omitempty"`
 	Settings     UserSettings             `bson:"settings,omitempty" json:"settings,omitempty"`
+	// StickerPacks tracks the sticker packs this user owns through the bot
+	// (see pymouse/modules/miscellaneous/stickers), insertion-ordered.
+	StickerPacks []StickerPack `bson:"sticker_packs,omitempty" json:"sticker_packs,omitempty"`
+}
+
+// StickerPack is one sticker set a user built with /steal or /stealpack.
+type StickerPack struct {
+	PackID    string `bson:"pack_id" json:"pack_id"`
+	Title     string `bson:"title" json:"title"`
+	IsDefault bool   `bson:"is_default" json:"is_default"`
 }
 
 type UserSettings struct {

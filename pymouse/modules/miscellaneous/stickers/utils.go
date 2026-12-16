@@ -1,0 +1,399 @@
+// Package stickers lets a user copy stickers (and photos) into personal
+// sticker packs tracked by the bot, modeled after PyKorone's stickers module
+// (github.com/HitaloM/PyKorone) for usability, but kept to PyMouse's usual
+// plain-text command style: no inline keyboards or special messages, and
+// pack bookkeeping lives on the "users" collection (models.StickerPack)
+// instead of a dedicated table.
+//
+// Scope is deliberately narrow for a "simple/fast" command: only stickers
+// (any format, copied by file ID with no re-encoding) and photos (resized
+// and converted to a static PNG) can be stolen. Video/animation/document
+// replies are not supported, since turning arbitrary video into a compliant
+// video sticker needs an ffmpeg pipeline this module intentionally skips.
+package stickers
+
+import (
+	"context"
+	"crypto/sha1"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"pymouse/pymouse/config"
+	"pymouse/pymouse/database/models"
+	"pymouse/pymouse/database/repositories"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/disintegration/imaging"
+	"github.com/google/uuid"
+	"github.com/mymmrac/telego"
+	"github.com/mymmrac/telego/telegoapi"
+	"github.com/mymmrac/telego/telegoutil"
+)
+
+const (
+	defaultEmoji   = "🤔"
+	maxStickerSide = 512
+)
+
+// downloadDir is the local scratch directory for sticker media, cleaned up
+// right after each command.
+func downloadDir() string {
+	return fmt.Sprintf("%s/%s", config.DownloadPath, "stickers")
+}
+
+func packURL(packID string) string {
+	return "https://t.me/addstickers/" + packID
+}
+
+// normalizePackTitle trims and bounds a user-supplied pack title to
+// Telegram's 1-64 character limit for sticker set titles.
+func normalizePackTitle(title string) string {
+	title = strings.TrimSpace(title)
+	if len(title) > 64 {
+		title = title[:64]
+	}
+	return title
+}
+
+// defaultPackTitle is used when the caller gave no pack name and has no
+// default pack yet.
+func defaultPackTitle(l func(string) string, firstName string) string {
+	name := strings.TrimSpace(firstName)
+	if name == "" {
+		name = "User"
+	}
+	if len(name) > 35 {
+		name = name[:35]
+	}
+	return normalizePackTitle(fmt.Sprintf(l("stickers.default-pack-title"), name))
+}
+
+// buildPackID derives a deterministic, Telegram-legal sticker set short name
+// from the owner, the pack title and the bot's username: 1-64 chars, only
+// English letters/digits/underscores, must start with a letter and end in
+// "_by_<bot_username>". Deterministic so re-running /steal with the same
+// title always targets the same set.
+func buildPackID(userID int64, title, botUsername string) string {
+	userHash := sha1.Sum([]byte(strconv.FormatInt(userID, 10)))
+	titleHash := sha1.Sum([]byte(strings.ToLower(title)))
+	username := strings.TrimSpace(botUsername)
+	if username == "" {
+		username = "bot"
+	}
+	return fmt.Sprintf("s%s%s_by_%s", hex.EncodeToString(titleHash[:])[:10], hex.EncodeToString(userHash[:])[:10], username)
+}
+
+// looksLikeEmoji reports whether s is made up only of emoji-range runes, so
+// "/steal MyPack 😄" (title + emoji) can be told apart from a title whose
+// last word simply isn't ASCII (e.g. a non-English pack name).
+func looksLikeEmoji(s string) bool {
+	if s == "" {
+		return false
+	}
+	for _, r := range s {
+		switch {
+		case r >= 0x1F000 && r <= 0x1FAFF: // pictographs, flags, symbols
+		case r >= 0x2600 && r <= 0x27BF: // misc symbols + dingbats
+		case r >= 0x2B00 && r <= 0x2BFF: // misc symbols and arrows
+		case r == 0x200D, r == 0xFE0F: // ZWJ, variation selector
+		case r >= 0x1F3FB && r <= 0x1F3FF: // skin tone modifiers
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// parseStealArgs splits "[pack name] [emoji]" command args: when the last
+// whitespace-separated token is itself an emoji, it's taken out and the rest
+// becomes the pack title; otherwise the whole string is the title.
+func parseStealArgs(raw string) (title, emoji string) {
+	fields := strings.Fields(raw)
+	if len(fields) == 0 {
+		return "", ""
+	}
+	if last := fields[len(fields)-1]; looksLikeEmoji(last) {
+		emoji = last
+		fields = fields[:len(fields)-1]
+	}
+	return normalizePackTitle(strings.Join(fields, " ")), emoji
+}
+
+// replyMedia is the source media for /steal: either an existing sticker
+// (format already known, copied by file ID) or a photo ("photo": needs
+// downloading and converting to a static sticker).
+type replyMedia struct {
+	fileID string
+	format string // "static", "animated", "video", or "photo"
+	emoji  string
+}
+
+// extractReplyMedia reads the stealable media off a replied-to message.
+func extractReplyMedia(reply *telego.Message) (replyMedia, bool) {
+	if reply == nil {
+		return replyMedia{}, false
+	}
+	if s := reply.Sticker; s != nil {
+		format := "static"
+		switch {
+		case s.IsAnimated:
+			format = "animated"
+		case s.IsVideo:
+			format = "video"
+		}
+		return replyMedia{fileID: s.FileID, format: format, emoji: s.Emoji}, true
+	}
+	if len(reply.Photo) > 0 {
+		return replyMedia{fileID: reply.Photo[len(reply.Photo)-1].FileID, format: "photo"}, true
+	}
+	return replyMedia{}, false
+}
+
+// stickerSuffix returns the file extension for a sticker's native format,
+// and whether /getsticker supports sending it (animated .tgs stickers are
+// skipped: a gzipped Lottie JSON isn't useful as a plain downloaded file).
+func stickerSuffix(s *telego.Sticker) (string, bool) {
+	switch {
+	case s.IsAnimated:
+		return "", false
+	case s.IsVideo:
+		return ".webm", true
+	default:
+		return ".webp", true
+	}
+}
+
+// downloadTelegramFile downloads a bot API file by ID into dir, returning its
+// local path. Mirrors the pattern in helpers/scrobblecard/avatar.go.
+func downloadTelegramFile(ctx context.Context, bot *telego.Bot, fileID, dir, filename string) (string, error) {
+	file, err := bot.GetFile(ctx, &telego.GetFileParams{FileID: fileID})
+	if err != nil || file == nil || file.FilePath == "" {
+		return "", errors.New("could not resolve the file")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, bot.FileDownloadURL(file.FilePath), nil)
+	if err != nil {
+		return "", err
+	}
+	client := &http.Client{Timeout: 20 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", errors.New("could not download the file")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", errors.New("could not download the file")
+	}
+
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	path := dir + "/" + filename
+	out, err := os.Create(path)
+	if err != nil {
+		return "", err
+	}
+	defer out.Close()
+	if _, err := out.ReadFrom(resp.Body); err != nil {
+		os.Remove(path)
+		return "", errors.New("could not save the file")
+	}
+	return path, nil
+}
+
+// preparePhotoSticker downloads a photo and converts it into a static
+// sticker PNG (longest side resized to Telegram's 512px limit).
+func preparePhotoSticker(ctx context.Context, bot *telego.Bot, fileID string) (string, error) {
+	path, err := downloadTelegramFile(ctx, bot, fileID, downloadDir(), uuid.NewString()+".src")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(path)
+
+	src, err := imaging.Open(path)
+	if err != nil {
+		return "", errors.New("could not read this image")
+	}
+	fitted := imaging.Fit(src, maxStickerSide, maxStickerSide, imaging.Lanczos)
+
+	outPath := fmt.Sprintf("%s/%s.png", downloadDir(), uuid.NewString())
+	if err := imaging.Save(fitted, outPath); err != nil {
+		return "", errors.New("could not prepare the sticker image")
+	}
+	return outPath, nil
+}
+
+// buildInputSticker prepares a telego.InputSticker for media and a cleanup
+// func for any temporary file it created. An existing sticker is referenced
+// by file ID directly (Telegram already has it in the right format), so this
+// only touches disk for photos.
+func buildInputSticker(ctx context.Context, bot *telego.Bot, media replyMedia, emoji string) (telego.InputSticker, func(), error) {
+	noop := func() {}
+	if media.format != "photo" {
+		return telego.InputSticker{
+			Sticker:   telego.InputFile{FileID: media.fileID},
+			Format:    media.format,
+			EmojiList: []string{emoji},
+		}, noop, nil
+	}
+
+	path, err := preparePhotoSticker(ctx, bot, media.fileID)
+	if err != nil {
+		return telego.InputSticker{}, noop, err
+	}
+	file, err := os.Open(path)
+	if err != nil {
+		os.Remove(path)
+		return telego.InputSticker{}, noop, errors.New("could not read the prepared sticker")
+	}
+	cleanup := func() {
+		file.Close()
+		os.Remove(path)
+	}
+	return telego.InputSticker{
+		Sticker:   telegoutil.File(file),
+		Format:    "static",
+		EmojiList: []string{emoji},
+	}, cleanup, nil
+}
+
+// addOrCreatePack adds sticker to the user's pack, creating it first if it
+// doesn't exist yet. Returns true when a brand new pack was created.
+func addOrCreatePack(ctx context.Context, bot *telego.Bot, userID int64, packID, title string, sticker telego.InputSticker) (bool, error) {
+	err := bot.AddStickerToSet(ctx, &telego.AddStickerToSetParams{
+		UserID:  userID,
+		Name:    packID,
+		Sticker: sticker,
+	})
+	if err == nil {
+		return false, nil
+	}
+	if !isUnknownPackError(err) {
+		return false, err
+	}
+	err = bot.CreateNewStickerSet(ctx, &telego.CreateNewStickerSetParams{
+		UserID:      userID,
+		Name:        packID,
+		Title:       title,
+		Stickers:    []telego.InputSticker{sticker},
+		StickerType: telego.StickerTypeRegular,
+	})
+	if err != nil {
+		return false, err
+	}
+	return true, nil
+}
+
+// retryAfterFloodControl runs op, sleeping and retrying whenever Telegram
+// reports flood control with a retry_after (used by /stealpack's loop).
+func retryAfterFloodControl(ctx context.Context, op func() error) error {
+	for {
+		err := op()
+		if err == nil {
+			return nil
+		}
+		var apiErr *telegoapi.Error
+		if !errors.As(err, &apiErr) || apiErr.Parameters == nil || apiErr.Parameters.RetryAfter <= 0 {
+			return err
+		}
+		select {
+		case <-time.After(time.Duration(apiErr.Parameters.RetryAfter) * time.Second):
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+}
+
+func apiErrorDescription(err error) (string, bool) {
+	var apiErr *telegoapi.Error
+	if !errors.As(err, &apiErr) {
+		return "", false
+	}
+	return strings.ToLower(apiErr.Description), true
+}
+
+func isUnknownPackError(err error) bool {
+	d, ok := apiErrorDescription(err)
+	return ok && (strings.Contains(d, "stickerset_invalid") || strings.Contains(d, "sticker set not found"))
+}
+
+func isPackFullError(err error) bool {
+	d, ok := apiErrorDescription(err)
+	return ok && (strings.Contains(d, "stickers_too_much") || strings.Contains(d, "sticker set is full"))
+}
+
+// mapStickerError turns a Telegram Bot API error from a sticker-set write
+// into a short, translated, user-facing reason, falling back to the
+// server's own description when it doesn't match a known case.
+func mapStickerError(l func(string) string, err error) string {
+	d, ok := apiErrorDescription(err)
+	if !ok {
+		return err.Error()
+	}
+	switch {
+	case strings.Contains(d, "sticker_emoji_invalid") || strings.Contains(d, "invalid sticker emoji"):
+		return l("stickers.errors.invalid-emoji")
+	case strings.Contains(d, "stickerset_invalid"):
+		return l("stickers.errors.pack-not-found")
+	case strings.Contains(d, "stickers_too_much"):
+		return l("stickers.errors.pack-full")
+	case strings.Contains(d, "peer_id_invalid"):
+		return l("stickers.errors.start-bot-first")
+	default:
+		return d
+	}
+}
+
+// validUserPacks returns the user's tracked packs after pruning any Telegram
+// no longer recognizes (e.g. deleted via @Stickers outside the bot), and
+// makes sure exactly one is marked default whenever at least one remains.
+func validUserPacks(ctx context.Context, bot *telego.Bot, userID int64) []models.StickerPack {
+	packs := repositories.GetStickerPacks(userID)
+	alive := make([]models.StickerPack, 0, len(packs))
+	for _, p := range packs {
+		if _, err := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: p.PackID}); err != nil && isUnknownPackError(err) {
+			repositories.RemoveStickerPack(userID, p.PackID)
+			continue
+		}
+		alive = append(alive, p)
+	}
+	if len(alive) > 0 && !anyDefault(alive) {
+		repositories.SetDefaultStickerPack(userID, alive[0].PackID)
+		alive[0].IsDefault = true
+	}
+	return alive
+}
+
+func anyDefault(packs []models.StickerPack) bool {
+	for _, p := range packs {
+		if p.IsDefault {
+			return true
+		}
+	}
+	return false
+}
+
+// resolvePackTarget finds a tracked pack by 1-based index or by title
+// (case-insensitive), as typed after /switch or /delpack.
+func resolvePackTarget(packs []models.StickerPack, raw string) *models.StickerPack {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	if n, err := strconv.Atoi(raw); err == nil {
+		if n >= 1 && n <= len(packs) {
+			return &packs[n-1]
+		}
+		return nil
+	}
+	for i := range packs {
+		if strings.EqualFold(packs[i].Title, raw) {
+			return &packs[i]
+		}
+	}
+	return nil
+}
