@@ -10,6 +10,7 @@ import (
 	"pymouse/pymouse/modules/listenbrainz"
 	"pymouse/pymouse/modules/medias"
 	"pymouse/pymouse/modules/miscellaneous"
+	"pymouse/pymouse/modules/miscellaneous/bigben"
 	"pymouse/pymouse/modules/miscellaneous/gsmarena"
 	"pymouse/pymouse/modules/pm_menu"
 	"pymouse/pymouse/modules/statsfm"
@@ -79,4 +80,9 @@ func Register(bS *client.BotStruct) {
 	joinedModuleNames := strings.Join(moduleNames, ", ")
 
 	logrus.Infof("Modules Loaded: %s", joinedModuleNames)
+}
+
+func StopSchedulers() {
+	bigben.StopScheduler()
+	middlewares.StopDeviceCatalogScheduler()
 }

@@ -198,6 +198,13 @@ func ToggleBotFeature(chatID int64, key string, defaultEnabled bool, group ...bo
 	database.NewMongoCollection("chats").UpdateOne(bson.M{"chat_id": chatID}, bson.M{"settings.bot-features": settings.BotFeatures})
 }
 
+func SetBotFeatureEnabled(chatID int64, key string, enabled bool, defaultEnabled bool, group ...bool) {
+	if GetBotFeatureEnabled(chatID, key, defaultEnabled) == enabled {
+		return
+	}
+	ToggleBotFeature(chatID, key, defaultEnabled, group...)
+}
+
 func botFeatureValue(features map[string]any, path []string) (any, bool) {
 	var value any = features
 	for _, part := range path {

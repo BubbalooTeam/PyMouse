@@ -12,4 +12,5 @@ type ChatSettings struct {
 	AutoMediaEnabled *bool           `bson:"auto-media-enabled,omitempty" json:"auto-media-enabled,omitempty"`
 	AutoMedia        map[string]bool `bson:"auto-media,omitempty" json:"auto-media,omitempty"`
 	BotFeatures      map[string]any  `bson:"bot-features,omitempty" json:"bot-features,omitempty"`
+	BigBenTimezone   string          `bson:"bigben-timezone,omitempty" json:"bigben-timezone,omitempty"`
 }
