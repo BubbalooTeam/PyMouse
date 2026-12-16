@@ -132,7 +132,11 @@ func fetchAvatar(ctx context.Context, bot *telego.Bot, userID int64) (image.Imag
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return nil, err
+		// Not just err's string: for a raw net/http client (unlike telego's
+		// API calls above) that's a *url.Error wrapping the full request
+		// URL, which embeds the bot token (FileDownloadURL puts it in the
+		// path). Keep the token out of logs regardless of log level.
+		return nil, avatarError("avatar download request failed")
 	}
 	defer resp.Body.Close()
 

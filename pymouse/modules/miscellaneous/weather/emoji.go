@@ -267,12 +267,27 @@ func (e *emojiFont) glyphPNG(gid uint16) ([]byte, error) {
 					return nil, fmt.Errorf("short CBDT glyph")
 				}
 				n := int(binary.BigEndian.Uint32(d[5:]))
+				if 9+n > len(d) {
+					return nil, fmt.Errorf("emoji font: glyph data truncated")
+				}
 				return d[9 : 9+n], nil
 			case 18:
+				if len(d) < 12 {
+					return nil, fmt.Errorf("short CBDT glyph")
+				}
 				n := int(binary.BigEndian.Uint32(d[8:]))
+				if 12+n > len(d) {
+					return nil, fmt.Errorf("emoji font: glyph data truncated")
+				}
 				return d[12 : 12+n], nil
 			case 19:
+				if len(d) < 4 {
+					return nil, fmt.Errorf("short CBDT glyph")
+				}
 				n := int(binary.BigEndian.Uint32(d[0:]))
+				if 4+n > len(d) {
+					return nil, fmt.Errorf("emoji font: glyph data truncated")
+				}
 				return d[4 : 4+n], nil
 			}
 			return nil, fmt.Errorf("emoji font: unsupported CBDT image format %d", imgFmt)

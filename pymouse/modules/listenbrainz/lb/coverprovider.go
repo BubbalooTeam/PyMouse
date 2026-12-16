@@ -310,8 +310,11 @@ func sharedArtists(a, b []string) int {
 }
 
 // featuredArtistsRe finds the guests iTunes/Deezer put in the title:
-// "Song (feat. A, B & C)", "Song [ft. A]", "Song feat. A".
-var featuredArtistsRe = regexp.MustCompile(`(?i)(?:\(|\[|\s)(?:feat\.?|ft\.?|featuring|with)\s+([^)\]]+)`)
+// "Song (feat. A, B & C)", "Song [ft. A]", "Song feat. A". "with" only counts
+// inside brackets ("Song (with A)") — unlike feat./ft./featuring, it's an
+// ordinary English word, so a bare "\s+with" would also match titles like
+// "Alone With You" that aren't crediting anyone.
+var featuredArtistsRe = regexp.MustCompile(`(?i)(?:(?:\(|\[|\s)(?:feat\.?|ft\.?|featuring)|(?:\(|\[)with)\s+([^)\]]+)`)
 
 // featuredArtists returns the normalized guest artists credited in a title.
 func featuredArtists(title string) []string {
