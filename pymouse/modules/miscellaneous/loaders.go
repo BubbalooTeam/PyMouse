@@ -41,6 +41,8 @@ func LoadModule(bS *client.BotStruct) {
 	bS.Handler.Handle(upload.Upload, th.And(telegram.Command("upload", bS.Client.Username()), telegram.DisableAbleHandle("miscellaneous", "upload.upload")))
 	// Weather Handlers
 	bS.Handler.Handle(weather.WeatherHandler, th.And(telegram.Command("weather", bS.Client.Username()), telegram.DisableAbleHandle("miscellaneous", "weather.weather")))
+	bS.Handler.Handle(weather.WeatherExtendCallback, th.And(th.CallbackDataMatches(regexp.MustCompile(`^weather\|extend\|(.*)$`)), telegram.DisableAbleHandle("miscellaneous", "weather.weather")))
+	bS.Handler.Handle(weather.WeatherSaveLocationCallback, th.And(th.CallbackDataMatches(regexp.MustCompile(`^weather\|save\|(.*)$`)), telegram.DisableAbleHandle("miscellaneous", "weather.weather")))
 	// BIG BEN Handlers
 	bS.Handler.Handle(bigben.BigBenHandler, telegram.Command("bigben", bS.Client.Username()))
 	bS.Handler.Handle(bigben.BigBenMenuCallback, th.CallbackDataMatches(regexp.MustCompile(`^BigBenMenu\|.*$`)))

@@ -19,7 +19,7 @@ func LoadModule(bS *client.BotStruct) {
 		telegohandler.Or(
 			telegram.Command("lb", bS.Client.Username()),
 			telegram.Command("listenbrainz", bS.Client.Username()),
-			telegohandler.TextMatches(regexp.MustCompile(`^(?:lb)`)),
+			telegohandler.TextMatches(regexp.MustCompile(`(?i)^\s*lb\s*$`)),
 		))
 	// Account linking/unlinking is handled via /set lb <username> and /unset lb
 	// in the shared /set and /unset dispatcher.

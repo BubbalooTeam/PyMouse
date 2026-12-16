@@ -347,14 +347,24 @@
         "integrations": "Streaming integrations",
         "style": "Card style",
         "styles": {
-            "new": "New",
-            "new-2": "New-2",
+            "new": "Redesign, 2:1",
+            "new-2": "Redesign, 1:1",
             "old": "Old"
         },
         "redirect-lt-lb": "Use ListenBrainz for Last.fm commands",
         "redirect-lt-sf": "Use stats.fm for Last.fm commands",
         "style-description": "Choose how your now-playing cards look when you use music commands.",
-        "integrations-description": "Choose whether Last.fm commands use ListenBrainz or stats.fm for your account."
+        "integrations-description": "Choose whether Last.fm commands use ListenBrainz or stats.fm for your account.",
+        "weather": "Weather",
+        "weather-description": "Preferences for the weather cards shown by /weather.",
+        "weather-civil-defense": "Show Civil Defense Information",
+        "weather-save-location": "Save Last Location",
+        "weather-card-style": "Card Style",
+        "weather-styles": {
+            "classic": "Classic",
+            "redesign": "Redesign"
+        },
+        "weather-style-description": "Choose between the classic card and the new redesigned card."
     },
     "translator": {
         "translating": "<b>Translating your text. Please wait...</b>",
@@ -379,6 +389,12 @@
         "temperature-feelsLike": "Feels Like: %d °F",
         "units": "e",
         "wind": "Wind: %d mph",
+        "forecast": "Forecast",
+        "extend": "Extend",
+        "extend-expired": "This card's data has expired. Send /weather again.",
+        "back": "Back",
+        "save-location": "Save Location",
+        "location-saved": "Location saved: %s",
         "checkers": {
             "location-not-found": "<b>Location not found.</b>",
             "location-not-provided": "<b>No location was provided to me.</b>\n\n<b>Usage:</b> <code>/weather São Paulo</code>"
@@ -412,6 +428,12 @@
             "invalid-url": "The provided link does not appear to be a TikTok URL.",
             "download-failed": "I couldn't download this TikTok post."
         }
+    },
+    "experiments": {
+        "saved": "<code>%s</code> saved: %s.",
+        "not-saved": "<code>%s</code> was not saved. Please try again.",
+        "reset": "Your experiments were reset to the defaults.",
+        "reset-failed": "Your experiments were not reset. Please try again."
     },
     "bigben": {
         "enabled": "enabled",

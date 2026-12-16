@@ -41,6 +41,8 @@ func LoadModule(bS *client.BotStruct) {
 	bS.Handler.Handle(settings.SettingsMessage, telegram.Command("settings", bS.Client.Username()))
 	bS.Handler.Handle(settings.StreamingConfigButtonCallback, th.CallbackDataMatches(regexp.MustCompile(`^StreamingConfig\|(.*)$`)))
 	bS.Handler.Handle(settings.StreamingConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^StreamingConfigMenu$`)))
+	bS.Handler.Handle(settings.WeatherConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^WeatherConfigMenu$`)))
+	bS.Handler.Handle(settings.WeatherConfigButtonCallback, th.CallbackDataMatches(regexp.MustCompile(`^WeatherConfig\|(.*)$`)))
 	bS.Handler.Handle(settings.MediaConfigMenu, th.CallbackDataMatches(regexp.MustCompile(`^MediaConfigMenu$`)))
 	bS.Handler.Handle(settings.MediaConfigButtonCallback, th.CallbackDataMatches(regexp.MustCompile(`^MediaConfig\|(.*)$`)))
 	bS.Handler.Handle(settings.DisableAbleMenu, th.CallbackDataMatches(regexp.MustCompile(`^DisableAbleMenu\$.*$`)))

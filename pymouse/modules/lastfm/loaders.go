@@ -41,7 +41,7 @@ func LoadModule(bS *client.BotStruct) {
 				telegram.Command("lfm", bS.Client.Username()),
 				telegram.Command("lt", bS.Client.Username()),
 				telegram.Command("lastfm", bS.Client.Username()),
-				telegohandler.TextMatches(regexp.MustCompile(`^(?:lt)`)),
+				telegohandler.TextMatches(regexp.MustCompile(`(?i)^\s*lt\s*$`)),
 			))
 		// "+" expands the now-playing card into the last 5 scrobbles; "back"
 		// restores it. Both are owner-only (validated inside the handlers).
@@ -62,7 +62,7 @@ func LoadModule(bS *client.BotStruct) {
 			telegram.Command("lfm", bS.Client.Username()),
 			telegram.Command("lt", bS.Client.Username()),
 			telegram.Command("lastfm", bS.Client.Username()),
-			telegohandler.TextMatches(regexp.MustCompile(`^(?:lt)`)),
+			telegohandler.TextMatches(regexp.MustCompile(`(?i)^\s*lt\s*$`)),
 		))
 	bS.Handler.HandleInlineQuery(nowPlayingInline,
 		telegohandler.InlineQueryMatches(regexp.MustCompile(`(?i)\b(lfm|lt|lastfm)\b`)))

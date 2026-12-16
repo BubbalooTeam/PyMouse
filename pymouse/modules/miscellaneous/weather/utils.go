@@ -14,6 +14,7 @@ import (
 	"pymouse/pymouse/helpers/rapidhttp"
 	"pymouse/pymouse/helpers/utils"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/disintegration/imaging"
@@ -26,18 +27,26 @@ import (
 
 type weatherLocationResponse struct {
 	Location struct {
-		Address   []string  `json:"address"`
-		Timezone  []string  `json:"ianaTimezone"`
-		Latitude  []float64 `json:"latitude"`
-		Longitude []float64 `json:"longitude"`
+		Address       []string  `json:"address"`
+		Timezone      []string  `json:"ianaTimezone"`
+		Latitude      []float64 `json:"latitude"`
+		Longitude     []float64 `json:"longitude"`
+		CountryCode   []string  `json:"countryCode"`
+		AdminCode     []string  `json:"adminDistrictCode"`
+		AdminDistrict []string  `json:"adminDistrict"`
+		Country       []string  `json:"country"`
 	} `json:"location"`
 }
 
 type WeatherLocationInfo struct {
-	LocationName string
-	Timezone     string
-	Latitude     float64
-	Longitude    float64
+	LocationName  string
+	StateUF       string
+	Timezone      string
+	Latitude      float64
+	Longitude     float64
+	CountryCode   string // ISO-3166 alpha-2, e.g. "BR"
+	AdminDistrict string // state/region name
+	Country       string
 }
 
 type WeatherInfo struct {
@@ -68,10 +77,126 @@ type WeatherDailyForecast struct {
 	Forecast []WeatherDailyForecastInfo `json:"forecasts"`
 }
 
+// WeatherHourlyInfo is one entry of the hourly forecast.
+type WeatherHourlyInfo struct {
+	ValidLocal string `json:"fcst_valid_local"`
+	Temp       *int   `json:"temp"`
+	IconCD     *int   `json:"icon_cd"`
+	IconCode   *int   `json:"icon_code"`
+}
+
+type WeatherHourlyForecast struct {
+	Forecast []WeatherHourlyInfo `json:"forecasts"`
+}
+
 type WeatherResponse struct {
-	LocationInfo   *WeatherLocationInfo
-	CurrentWeather *WeatherInfo
-	DailyForecast  *WeatherDailyForecast
+	LocationInfo       *WeatherLocationInfo
+	CurrentWeather     *WeatherInfo
+	DailyForecast      *WeatherDailyForecast
+	CivilDefenseActive bool
+	// CivilAlert is the Civil Defense alert active in the last hour for the
+	// state of the location (nil when none, or when the group is not pt-BR / the
+	// location is not in Brazil).
+	CivilAlert *CivilDefenseAlert
+	// HourlyForecast is loaded lazily by the extended card.
+	HourlyForecast *WeatherHourlyForecast
+	// Query is the text used to find the location (what gets saved by
+	// "Salvar Local").
+	Query string
+
+	hourlyMu   sync.Mutex
+	hourlyDone bool
+}
+
+// WeatherCardStyle selects the weather card layout.
+type WeatherCardStyle string
+
+const (
+	WeatherStyleClassic  WeatherCardStyle = "classic"
+	WeatherStyleRedesign WeatherCardStyle = "redesign"
+)
+
+// WeatherOptions carries the user's weather preferences into the renderer.
+// CivilDefense gates the Civil Defense banner (it is additionally limited to
+// pt-BR groups and locations in Brazil).
+type WeatherOptions struct {
+	Style        WeatherCardStyle
+	CivilDefense bool
+	Extended     bool
+	// BotName is shown under "Previsão Extendida" on the extended card.
+	BotName string
+	// SaveLocation mirrors the user's "save location" setting; when true the
+	// message must carry the "Salvar Local" button (see ShowSaveLocationButton).
+	SaveLocation bool
+	// Now overrides the clock (tests); zero means time.Now().
+	Now time.Time
+}
+
+func NormalizeWeatherStyle(style string) WeatherCardStyle {
+	if WeatherCardStyle(style) == WeatherStyleClassic {
+		return WeatherStyleClassic
+	}
+	return WeatherStyleRedesign
+}
+
+type cachedWeather struct {
+	response *WeatherResponse
+	options  WeatherOptions
+	expires  time.Time
+}
+
+var (
+	weatherRenderCache sync.Map
+	weatherCacheTTL    = 15 * time.Minute
+)
+
+// CacheWeather stores a rendered response for the "Extender" button callback
+// and returns the opaque token embedded in the button data.
+func CacheWeather(response *WeatherResponse, options WeatherOptions) string {
+	token := uuid.NewString()
+	now := time.Now()
+	weatherRenderCache.Range(func(key, value any) bool {
+		if cached, ok := value.(cachedWeather); ok && now.After(cached.expires) {
+			weatherRenderCache.Delete(key)
+		}
+		return true
+	})
+	weatherRenderCache.Store(token, cachedWeather{
+		response: response,
+		options:  options,
+		expires:  now.Add(weatherCacheTTL),
+	})
+	return token
+}
+
+// GetCachedWeather returns a cached response for a callback token.
+func GetCachedWeather(token string) (*WeatherResponse, WeatherOptions, bool) {
+	value, ok := weatherRenderCache.Load(token)
+	if !ok {
+		return nil, WeatherOptions{}, false
+	}
+	cached, ok := value.(cachedWeather)
+	if !ok || time.Now().After(cached.expires) {
+		weatherRenderCache.Delete(token)
+		return nil, WeatherOptions{}, false
+	}
+	return cached.response, cached.options, true
+}
+
+// updateCachedWeatherOptions stores the layout state (normal/extended) of a
+// cached card and refreshes its expiry, so Extender/Voltar keep working.
+func updateCachedWeatherOptions(token string, options WeatherOptions) {
+	value, ok := weatherRenderCache.Load(token)
+	if !ok {
+		return
+	}
+	cached, ok := value.(cachedWeather)
+	if !ok {
+		return
+	}
+	cached.options = options
+	cached.expires = time.Now().Add(weatherCacheTTL)
+	weatherRenderCache.Store(token, cached)
 }
 
 const (
@@ -138,7 +263,15 @@ var (
 	}
 )
 
-var weatherIconCache = map[int]image.Image{}
+var (
+	weatherIconCache = map[int]image.Image{}
+	// weatherIconOriginals keeps the icons at their native resolution; the
+	// weather card resamples from these so icons stay sharp at any size.
+	weatherIconOriginals = map[int]image.Image{}
+	weatherIconSized     sync.Map // key: iconSizeKey -> image.Image
+)
+
+type iconSizeKey struct{ code, size int }
 
 func init() {
 	for code, path := range weatherIconPaths {
@@ -153,6 +286,8 @@ func init() {
 			logrus.Error("failed decoding icon:", path, err)
 			continue
 		}
+
+		weatherIconOriginals[code] = img
 
 		w := float64(img.Bounds().Dx())
 		h := float64(img.Bounds().Dy())
@@ -202,6 +337,37 @@ func GetIconImage(iconCode int) image.Image {
 	return img
 }
 
+// GetIconImageSized returns the icon for a weather code resampled to size x
+// size pixels (high quality), falling back to the "unknown" icon.
+func GetIconImageSized(iconCode, size int) image.Image {
+	src, ok := weatherIconOriginals[iconCode]
+	if !ok {
+		iconCode = 44
+		src = weatherIconOriginals[iconCode]
+	}
+	if src == nil {
+		if fb := GetIconImage(iconCode); fb != nil {
+			return fb
+		}
+		return image.NewNRGBA(image.Rect(0, 0, size, size))
+	}
+	key := iconSizeKey{iconCode, size}
+	if cached, ok := weatherIconSized.Load(key); ok {
+		return cached.(image.Image)
+	}
+	resized := imaging.Resize(src, size, size, imaging.Lanczos)
+	weatherIconSized.Store(key, resized)
+	return resized
+}
+
+func firstOf[T any](v []T) (T, bool) {
+	var zero T
+	if len(v) == 0 {
+		return zero, false
+	}
+	return v[0], true
+}
+
 func getWeatherLocationInfo(locationName string, language string) (*WeatherLocationInfo, error) {
 	var APILocationInfo weatherLocationResponse
 	httpClient := rapidhttp.GetHTTPClient()
@@ -236,12 +402,41 @@ func getWeatherLocationInfo(locationName string, language string) (*WeatherLocat
 		return nil, fmt.Errorf("location not found")
 	}
 
-	return &WeatherLocationInfo{
-		LocationName: APILocationInfo.Location.Address[0],
-		Timezone:     APILocationInfo.Location.Timezone[0],
-		Latitude:     APILocationInfo.Location.Latitude[0],
-		Longitude:    APILocationInfo.Location.Longitude[0],
-	}, nil
+	loc := APILocationInfo.Location
+	tz, _ := firstOf(loc.Timezone)
+	lat, _ := firstOf(loc.Latitude)
+	lon, _ := firstOf(loc.Longitude)
+	cc, _ := firstOf(loc.CountryCode)
+	adminCode, _ := firstOf(loc.AdminCode)
+	adminName, _ := firstOf(loc.AdminDistrict)
+	country, _ := firstOf(loc.Country)
+
+	info := &WeatherLocationInfo{
+		LocationName:  loc.Address[0],
+		StateUF:       findStateUF(loc.Address),
+		Timezone:      tz,
+		Latitude:      lat,
+		Longitude:     lon,
+		CountryCode:   strings.ToUpper(cc),
+		AdminDistrict: adminName,
+		Country:       country,
+	}
+	// weather.com gives the state code ("SP") directly for Brazilian places;
+	// prefer it over guessing from the address text.
+	if strings.EqualFold(cc, "BR") && len(adminCode) == 2 {
+		info.StateUF = strings.ToUpper(adminCode)
+	}
+	return info, nil
+}
+
+func findStateUF(address []string) string {
+	joined := strings.ToUpper(strings.Join(address, ", "))
+	for _, uf := range []string{"AC", "AL", "AP", "AM", "BA", "CE", "DF", "ES", "GO", "MA", "MT", "MS", "MG", "PA", "PB", "PR", "PE", "PI", "RJ", "RN", "RS", "RO", "RR", "SC", "SP", "SE", "TO"} {
+		if strings.Contains(joined, ", "+uf) || strings.HasSuffix(joined, " "+uf) {
+			return uf
+		}
+	}
+	return ""
 }
 
 func getWeatherInfo(latitude, longitude float64, language string, units string) (*WeatherInfo, error) {
@@ -331,6 +526,52 @@ func getForecastInfo(latitude, longitude float64, language string, units string)
 	return &APIForecastDailyInfo, nil
 }
 
+const forecastHourly = "https://api.weather.com/v1/geocode/%f/%f/forecast/hourly/48hour.json"
+
+func getHourlyForecastInfo(latitude, longitude float64, language string, units string) (*WeatherHourlyForecast, error) {
+	var out WeatherHourlyForecast
+	r, err := rapidhttp.Request(
+		rapidhttp.GetHTTPClient(),
+		rapidhttp.HTTPStruct{
+			Method:  "GET",
+			URL:     fmt.Sprintf(forecastHourly, latitude, longitude),
+			Headers: headers,
+			GETParams: &rapidhttp.HTTPGetStruct{
+				Params: map[string]string{
+					"apiKey":   weatherAPIKey,
+					"language": language,
+					"units":    units,
+				},
+			},
+		},
+	)
+	if err != nil {
+		return nil, err
+	}
+	defer r.Body.Close()
+	if err := json.NewDecoder(r.Body).Decode(&out); err != nil {
+		return nil, err
+	}
+	return &out, nil
+}
+
+// ensureHourly loads the hourly forecast once; the extended card needs it. A
+// failure is remembered so a broken API is not hammered on every render.
+func (w *WeatherResponse) ensureHourly(l func(string) string) {
+	w.hourlyMu.Lock()
+	defer w.hourlyMu.Unlock()
+	if w.hourlyDone || w.HourlyForecast != nil || w.LocationInfo == nil {
+		return
+	}
+	w.hourlyDone = true
+	hourly, err := getHourlyForecastInfo(w.LocationInfo.Latitude, w.LocationInfo.Longitude, l("weather.language"), l("weather.units"))
+	if err != nil {
+		logrus.Error("failed fetching hourly forecast: ", err)
+		return
+	}
+	w.HourlyForecast = hourly
+}
+
 func (w *WeatherDailyForecastInfo) GetForecastPeriod(period string) *ForecastPeriod {
 	if strings.Contains(period, "night") && w.Night != nil {
 		return w.Night
@@ -345,7 +586,9 @@ func (w *WeatherDailyForecastInfo) GetForecastPeriod(period string) *ForecastPer
 	return w.Night
 }
 
-func GetWeatherResponse(location string, l func(string) string) (*WeatherResponse, error) {
+// GetWeatherResponse fetches everything the card needs. The optional options
+// let it skip the Civil Defense request when the user turned that off.
+func GetWeatherResponse(location string, l func(string) string, opts ...WeatherOptions) (*WeatherResponse, error) {
 	localizationInfo, err := getWeatherLocationInfo(location, l("weather.language"))
 	if err != nil {
 		return nil, fmt.Errorf("failed to extract location informations: %v", err)
@@ -358,16 +601,42 @@ func GetWeatherResponse(location string, l func(string) string) (*WeatherRespons
 	if err != nil {
 		return nil, fmt.Errorf("failed to extract weather forecast informations: %v", err)
 	}
-	return &WeatherResponse{
+	result := &WeatherResponse{
 		LocationInfo:   localizationInfo,
 		CurrentWeather: currentWeather,
 		DailyForecast:  forecastWeather,
-	}, nil
+		Query:          strings.TrimSpace(location),
+	}
+	wantAlert := len(opts) == 0 || opts[0].CivilDefense
+	if wantAlert {
+		result.CivilAlert = FetchCivilDefenseAlert(localizationInfo, l)
+	}
+	result.CivilDefenseActive = result.CivilAlert != nil
+	return result, nil
+}
+
+func stateUF(location *WeatherLocationInfo) string {
+	if location.StateUF != "" {
+		return location.StateUF
+	}
+	return findStateUF([]string{location.LocationName})
 }
 
 func MakeWeatherInterface(
 	weather *WeatherResponse,
 	l func(string) string,
+	options WeatherOptions,
+) (string, error) {
+	if NormalizeWeatherStyle(string(options.Style)) == WeatherStyleRedesign {
+		return makeWeatherRedesign(weather, l, options)
+	}
+	return makeWeatherClassic(weather, l, options)
+}
+
+func makeWeatherClassic(
+	weather *WeatherResponse,
+	l func(string) string,
+	options WeatherOptions,
 ) (string, error) {
 
 	hashCode := uuid.New().String()
@@ -456,10 +725,30 @@ func MakeWeatherInterface(
 	)
 
 	yForecast := yCurrent + 700
-	xStart := 180.0
 	xSpacing := 450.0
+	iconWidth := 150.0
 
-	for _, daily := range weather.DailyForecast.Forecast {
+	forecast := []WeatherDailyForecastInfo{}
+	if weather.DailyForecast != nil {
+		forecast = weather.DailyForecast.Forecast
+	}
+	if len(forecast) > 7 {
+		forecast = forecast[:7]
+	}
+	if !options.Extended && len(forecast) > 5 {
+		forecast = forecast[:5]
+	}
+
+	xStart := 180.0
+	if len(forecast) > 0 {
+		rowWidth := float64(len(forecast)-1)*xSpacing + iconWidth
+		xStart = (width - rowWidth) / 2
+		if xStart < 80 {
+			xStart = 80
+		}
+	}
+
+	for _, daily := range forecast {
 		var period *ForecastPeriod
 
 		if isNight && daily.Night != nil {

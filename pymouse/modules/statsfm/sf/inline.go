@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"os"
 	"pymouse/pymouse/database/repositories"
+	"pymouse/pymouse/helpers/experiments"
 	"pymouse/pymouse/helpers/i18n"
 	"pymouse/pymouse/helpers/rapidhttp"
 	"pymouse/pymouse/helpers/scrobblecard"
@@ -83,8 +84,10 @@ func NowPlayingInline(ctx *telegohandler.Context, query telego.InlineQuery) erro
 		grab.NewClient(), scrobblecard.ScrobbleDir("statsfm"), imageURL, trackInfo.Track, trackInfo.Artist,
 		username, listeningText, false, "", "", fontSet(),
 		scrobblecard.CardOptions{
-			Style:  scrobblecard.CardStyle(settings.Style),
-			Avatar: scrobblecard.FetchAvatarForStyle(ctx, bot, query.From.ID, settings.Style),
+			Style:             scrobblecard.CardStyle(settings.Style),
+			Avatar:            scrobblecard.FetchAvatarForStyle(ctx, bot, query.From.ID, settings.Style),
+			ShowCoverProvider: experiments.Enabled(query.From.ID, experiments.CoverProviderVisible),
+			Platform:          "stats.fm",
 		},
 	)
 	if derr != nil {

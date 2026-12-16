@@ -2,11 +2,13 @@ package settings
 
 import (
 	"fmt"
+	"html"
 	"strings"
 
 	"pymouse/pymouse/database/repositories"
 	"pymouse/pymouse/helpers/admin"
 	"pymouse/pymouse/helpers/i18n"
+	"pymouse/pymouse/helpers/telegram"
 	"pymouse/pymouse/middlewares"
 
 	"github.com/mymmrac/telego"
@@ -21,7 +23,7 @@ func SettingsMessage(ctx *telegohandler.Context, update telego.Update) error {
 	chatID := update.Message.Chat.ID
 	chat := update.Message.Chat
 	l := i18n.Locale(chat)
-	text := fmt.Sprintf(l("settings.text"), ctx.Bot().Username())
+	text := fmt.Sprintf(l("settings.text"), html.EscapeString(telegram.BotDisplayName(ctx)))
 	showGroup := chat.Type != telego.ChatTypePrivate
 	if showGroup {
 		if !admin.CheckAdmin(ctx, update, ctx.Bot(), admin.PermChangeInfo, l) {
@@ -43,7 +45,7 @@ func SettingsRootCallback(ctx *telegohandler.Context, update telego.Update) erro
 	if showGroup && !admin.CheckAdmin(ctx, update, ctx.Bot(), admin.PermChangeInfo, l) {
 		return nil
 	}
-	text := fmt.Sprintf(l("settings.text"), ctx.Bot().Username())
+	text := fmt.Sprintf(l("settings.text"), html.EscapeString(telegram.BotDisplayName(ctx)))
 	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
 		ChatID:      telegoutil.ID(chat.ID),
 		MessageID:   cb.Message.GetMessageID(),
@@ -390,6 +392,60 @@ func renderStreamingRedirects(ctx *telegohandler.Context, update telego.Update) 
 	miscSettings := repositories.GetMiscSettings(cb.From.ID)
 	markup := streamingRedirectsMenu(l, miscSettings.RedirectLastFMToListenBrainz, miscSettings.RedirectLastFMToStatsFM)
 	text := "<b>" + l("settings.integrations") + "</b>\n\n" + l("settings.integrations-description")
+	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
+		ChatID:      telegoutil.ID(chat.ID),
+		MessageID:   cb.Message.GetMessageID(),
+		Text:        text,
+		ReplyMarkup: markup,
+		ParseMode:   "HTML",
+	}); err != nil && !strings.Contains(err.Error(), "message is not modified") {
+		return err
+	}
+	return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID})
+}
+
+func WeatherConfigMenu(ctx *telegohandler.Context, update telego.Update) error {
+	return renderWeatherConfig(ctx, update, false)
+}
+
+func WeatherConfigButtonCallback(ctx *telegohandler.Context, update telego.Update) error {
+	return renderWeatherConfig(ctx, update, true)
+}
+
+func renderWeatherConfig(ctx *telegohandler.Context, update telego.Update, handleAction bool) error {
+	cb := update.CallbackQuery
+	if cb == nil || cb.Message == nil {
+		return nil
+	}
+	chat := cb.Message.GetChat()
+	l := i18n.Locale(chat)
+	if chat.Type != telego.ChatTypePrivate {
+		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: l("settings.user-private-only"), ShowAlert: true})
+	}
+	weatherSettings := repositories.GetWeatherSettings(cb.From.ID)
+	showStyles := false
+	if handleAction {
+		parts := strings.Split(cb.Data, "|")
+		if len(parts) > 1 {
+			switch parts[1] {
+			case "civil-defense":
+				weatherSettings = repositories.ToggleWeatherCivilDefense(cb.From.ID)
+			case "save-location":
+				weatherSettings = repositories.ToggleWeatherSaveLastLocation(cb.From.ID)
+			case "styles":
+				showStyles = true
+				if len(parts) > 2 && parts[2] != "" {
+					weatherSettings = repositories.SetWeatherCardStyle(cb.From.ID, parts[2])
+				}
+			}
+		}
+	}
+	text := "<b>" + l("settings.weather") + "</b>\n\n" + l("settings.weather-description")
+	markup := weatherMenu(l, weatherSettings, i18n.Language(chat) == "pt_br")
+	if showStyles {
+		text = "<b>" + l("settings.weather-card-style") + "</b>\n\n" + l("settings.weather-style-description")
+		markup = weatherStylesMenu(l, weatherSettings.Style)
+	}
 	if _, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
 		ChatID:      telegoutil.ID(chat.ID),
 		MessageID:   cb.Message.GetMessageID(),

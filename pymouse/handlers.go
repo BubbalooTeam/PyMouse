@@ -6,6 +6,7 @@ import (
 	"pymouse/pymouse/modules/afk"
 	"pymouse/pymouse/modules/android"
 	"pymouse/pymouse/modules/checkers"
+	"pymouse/pymouse/modules/experiments"
 	"pymouse/pymouse/modules/lastfm"
 	"pymouse/pymouse/modules/listenbrainz"
 	"pymouse/pymouse/modules/medias"
@@ -29,6 +30,7 @@ var (
 		"afk":           afk.LoadModule,
 		"android":       android.LoadModule,
 		"checkers":      checkers.LoadModule,
+		"experiments":   experiments.LoadModule,
 		"lastfm":        lastfm.LoadModule,
 		"listenbrainz":  listenbrainz.LoadModule,
 		"medias":        medias.LoadModule,

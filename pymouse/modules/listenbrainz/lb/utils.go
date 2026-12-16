@@ -8,6 +8,7 @@ import (
 	"pymouse/pymouse/helpers/rapidhttp"
 	"pymouse/pymouse/modules/listenbrainz/set"
 	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -20,6 +21,12 @@ type ListenBrainzTrackInformations struct {
 	Track  string
 	Image  string
 	Now    bool
+	// SoundMatched is true when the cover came from the relaxed sound-match
+	// search (experiment 2026-12-listeningbrainz-sound-match).
+	SoundMatched bool
+	// CoverStatus describes each cover provider for the watermark
+	// (experiment 2026-12-lc-provider-visible); empty when it is off.
+	CoverStatus []string
 }
 
 type mbidMapping struct {
@@ -97,8 +104,8 @@ func looseContains(a, b string) bool {
 	return a == b || strings.Contains(a, b) || strings.Contains(b, a)
 }
 
-// deezerCoverURL looks up artist+track on Deezer's public, keyless search API
-// and returns the matched release's square cover art, or "" on no match/error.
+// deezerSearch runs a plain search on Deezer's public, keyless API and
+// returns up to limit results with their square cover art.
 // This is the fallback for listens MusicBrainz has no mapping for — in
 // practice most of the Brazilian funk/trap catalog YTM scrobbles, which
 // Deezer's catalog covers far better than MusicBrainz does.
@@ -111,32 +118,37 @@ func looseContains(a, b string) bool {
 // credits the track to "Supernova". The plain search's relevance ranking
 // handles both fine; looseContains below rejects results that drifted onto an
 // unrelated song.
-func deezerCoverURL(httpClient *http.Client, artist, track string) string {
-	if artist == "" || track == "" {
-		return ""
+func deezerSearch(httpClient *http.Client, artist, track string, limit int) ([]coverCandidate, error) {
+	if track == "" {
+		return nil, nil
 	}
 	r, err := rapidhttp.Request(httpClient, rapidhttp.HTTPStruct{
 		Method: "GET",
 		URL:    "https://api.deezer.com/search",
 		GETParams: &rapidhttp.HTTPGetStruct{
-			Params: map[string]string{"q": track + " " + artist, "limit": "5"},
+			Params: map[string]string{"q": strings.TrimSpace(track + " " + artist), "limit": strconv.Itoa(limit)},
 		},
 	})
-	if err != nil || r.StatusCode != 200 {
-		return ""
+	if err != nil {
+		return nil, err
 	}
 	defer r.Body.Close()
+	if r.StatusCode != 200 {
+		return nil, fmt.Errorf("deezer search: status %d", r.StatusCode)
+	}
 
 	var out deezerSearchResponse
 	if err := json.NewDecoder(r.Body).Decode(&out); err != nil {
-		return ""
+		return nil, err
 	}
+	candidates := make([]coverCandidate, 0, len(out.Data))
 	for _, d := range out.Data {
-		if looseContains(d.Title, track) && looseContains(d.Artist.Name, artist) {
-			return d.Album.CoverBig
+		if d.Album.CoverBig == "" {
+			continue
 		}
+		candidates = append(candidates, coverCandidate{title: d.Title, artist: d.Artist.Name, cover: d.Album.CoverBig})
 	}
-	return ""
+	return candidates, nil
 }
 
 // itunesSearchResponse is the (trimmed) shape of
@@ -154,41 +166,48 @@ type itunesSearchResponse struct {
 // size (iTunes serves whatever resolution is asked for in that segment).
 var itunesArtworkSizeRe = regexp.MustCompile(`\d+x\d+bb(?:-\d+)?\.(jpg|png)$`)
 
-// itunesCoverURL looks up artist+track on Apple's public, keyless iTunes
-// Search API and returns the matched track's square artwork at 600x600, or ""
-// on no match/error. Second fallback, after Deezer: Apple's catalog is
-// comparably broad for Western pop but noticeably thinner for Brazilian
-// funk/trap, so this mostly catches what Deezer's search missed rather than
-// being the primary source.
-func itunesCoverURL(httpClient *http.Client, artist, track string) string {
-	if artist == "" || track == "" {
-		return ""
+// itunesSearch runs the iTunes song search and returns up to limit results,
+// with the artwork already upsized to 600x600. country is the store
+// (ISO-3166 alpha-2); "" uses Apple's default (US).
+//
+// Apple's catalog is comparably broad for Western pop but noticeably thinner
+// for Brazilian funk/trap, so in the default chain it mostly catches what
+// Deezer's search missed.
+func itunesSearch(httpClient *http.Client, artist, track string, limit int, country string) ([]coverCandidate, error) {
+	if track == "" {
+		return nil, nil
 	}
 	r, err := rapidhttp.Request(httpClient, rapidhttp.HTTPStruct{
 		Method: "GET",
 		URL:    "https://itunes.apple.com/search",
 		GETParams: &rapidhttp.HTTPGetStruct{
-			Params: map[string]string{"term": track + " " + artist, "entity": "song", "limit": "5"},
+			Params: itunesParams(track, artist, limit, country),
 		},
 	})
-	if err != nil || r.StatusCode != 200 {
-		return ""
+	if err != nil {
+		return nil, err
 	}
 	defer r.Body.Close()
+	if r.StatusCode != 200 {
+		return nil, fmt.Errorf("itunes search: status %d", r.StatusCode)
+	}
 
 	var out itunesSearchResponse
 	if err := json.NewDecoder(r.Body).Decode(&out); err != nil {
-		return ""
+		return nil, err
 	}
+	candidates := make([]coverCandidate, 0, len(out.Results))
 	for _, res := range out.Results {
 		if res.ArtworkURL100 == "" {
 			continue
 		}
-		if looseContains(res.TrackName, track) && looseContains(res.ArtistName, artist) {
-			return itunesArtworkSizeRe.ReplaceAllString(res.ArtworkURL100, "600x600bb.$1")
-		}
+		candidates = append(candidates, coverCandidate{
+			title:  res.TrackName,
+			artist: res.ArtistName,
+			cover:  itunesArtworkSizeRe.ReplaceAllString(res.ArtworkURL100, "600x600bb.$1"),
+		})
 	}
-	return ""
+	return candidates, nil
 }
 
 // youtubeVideoIDRe matches an 11-char YouTube video ID out of any watch URL
@@ -210,29 +229,20 @@ func youtubeThumbnail(originURL string) string {
 	return "https://img.youtube.com/vi/" + m[1] + "/hqdefault.jpg"
 }
 
-// resolveImage tries, in order of cost: the mbid_mapping ListenBrainz already
-// resolved, a Deezer search, an iTunes search, and finally the source
-// YouTube video's thumbnail.
-func resolveImage(httpClient *http.Client, t trackMetadata) string {
-	if img := coverArtURL(t.MBIDMapping); img != "" {
-		return img
+func toTrackInfo(httpClient *http.Client, l listen, now bool, prefs coverPrefs) ListenBrainzTrackInformations {
+	r := newCoverResolver(httpClient, l.TrackMetadata, prefs)
+	img, soundMatched := r.resolve()
+	info := ListenBrainzTrackInformations{
+		Artist:       l.TrackMetadata.ArtistName,
+		Track:        l.TrackMetadata.TrackName,
+		Image:        img,
+		Now:          now,
+		SoundMatched: soundMatched,
 	}
-	if img := deezerCoverURL(httpClient, t.ArtistName, t.TrackName); img != "" {
-		return img
+	if prefs.trace {
+		info.CoverStatus = r.statusLines(img)
 	}
-	if img := itunesCoverURL(httpClient, t.ArtistName, t.TrackName); img != "" {
-		return img
-	}
-	return youtubeThumbnail(t.AdditionalInfo.OriginURL)
-}
-
-func toTrackInfo(httpClient *http.Client, l listen, now bool) ListenBrainzTrackInformations {
-	return ListenBrainzTrackInformations{
-		Artist: l.TrackMetadata.ArtistName,
-		Track:  l.TrackMetadata.TrackName,
-		Image:  resolveImage(httpClient, l.TrackMetadata),
-		Now:    now,
-	}
+	return info
 }
 
 // fetchListens is the shared GET for both /playing-now and /listens: both
@@ -264,7 +274,14 @@ func fetchListens(httpClient *http.Client, path string) (listensResponse, int, e
 // entry 0 with Now=true (ListenBrainz keeps "playing now" separate from
 // historical listens, so this stitches the two together to mirror Last.fm's
 // combined recenttracks list).
-func getRecentEntries(httpClient *http.Client, username string, limit int) ([]ListenBrainzTrackInformations, error) {
+//
+// userID is the Telegram user the card is for; their experiments select how
+// the cover art is resolved (see coverPrefsFor).
+func getRecentEntries(httpClient *http.Client, userID int64, username string, limit int) ([]ListenBrainzTrackInformations, error) {
+	prefs := coverPrefsFor(userID)
+	// The per-provider status is only shown on the single now-playing card,
+	// so the recent tracks list skips the extra lookups it needs.
+	prefs.trace = prefs.trace && limit == 1
 	escaped := url.PathEscape(username)
 
 	nowResp, status, err := fetchListens(httpClient, "user/"+escaped+"/playing-now")
@@ -277,7 +294,7 @@ func getRecentEntries(httpClient *http.Client, username string, limit int) ([]Li
 
 	out := make([]ListenBrainzTrackInformations, 0, limit)
 	if status == 200 && len(nowResp.Payload.Listens) > 0 {
-		out = append(out, toTrackInfo(httpClient, nowResp.Payload.Listens[0], true))
+		out = append(out, toTrackInfo(httpClient, nowResp.Payload.Listens[0], true, prefs))
 	}
 
 	if remaining := limit - len(out); remaining > 0 {
@@ -289,7 +306,7 @@ func getRecentEntries(httpClient *http.Client, username string, limit int) ([]Li
 			return nil, fmt.Errorf("invalid username.")
 		}
 		for _, l := range recentResp.Payload.Listens {
-			out = append(out, toTrackInfo(httpClient, l, false))
+			out = append(out, toTrackInfo(httpClient, l, false, prefs))
 		}
 	}
 
@@ -304,8 +321,8 @@ func getRecentEntries(httpClient *http.Client, username string, limit int) ([]Li
 
 // getTrack returns the current (or, failing that, the most recent) listen —
 // the single entry /lb and /listenbrainz show.
-func getTrack(httpClient *http.Client, username string) (ListenBrainzTrackInformations, error) {
-	entries, err := getRecentEntries(httpClient, username, 1)
+func getTrack(httpClient *http.Client, userID int64, username string) (ListenBrainzTrackInformations, error) {
+	entries, err := getRecentEntries(httpClient, userID, username, 1)
 	if err != nil {
 		return ListenBrainzTrackInformations{}, err
 	}
@@ -318,4 +335,12 @@ func getListeningText(trackInfo ListenBrainzTrackInformations, l func(string) st
 		textKey = "listenbrainz.nowplaying.is-listening"
 	}
 	return fmt.Sprintf("%s.", l(textKey))
+}
+
+func itunesParams(track, artist string, limit int, country string) map[string]string {
+	params := map[string]string{"term": strings.TrimSpace(track + " " + artist), "entity": "song", "limit": strconv.Itoa(limit)}
+	if country != "" {
+		params["country"] = country
+	}
+	return params
 }
