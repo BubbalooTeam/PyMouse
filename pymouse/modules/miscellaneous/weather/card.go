@@ -783,7 +783,6 @@ func (c *card) drawRainChart(x, y, w, h float64, hours []hourEntry, total float6
 	}
 }
 
-
 func renderExtendedCard(weather *WeatherResponse, l func(string) string, options WeatherOptions) (string, error) {
 	weather.ensureHourly(l)
 

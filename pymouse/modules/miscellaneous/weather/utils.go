@@ -67,9 +67,9 @@ type ForecastPeriod struct {
 }
 
 type WeatherDailyForecastInfo struct {
-	Date           string          `json:"dow"`
-	TemperatureMax *int            `json:"max_temp"`
-	TemperatureMin *int            `json:"min_temp"`
+	Date           string `json:"dow"`
+	TemperatureMax *int   `json:"max_temp"`
+	TemperatureMin *int   `json:"min_temp"`
 	// QPF is the forecast's total precipitation for the day (quantitative
 	// precipitation forecast), already in the response's own units (mm or in).
 	QPF   *float64        `json:"qpf"`
@@ -83,10 +83,10 @@ type WeatherDailyForecast struct {
 
 // WeatherHourlyInfo is one entry of the hourly forecast.
 type WeatherHourlyInfo struct {
-	ValidLocal string   `json:"fcst_valid_local"`
-	Temp       *int     `json:"temp"`
-	IconCD     *int     `json:"icon_cd"`
-	IconCode   *int     `json:"icon_code"`
+	ValidLocal string `json:"fcst_valid_local"`
+	Temp       *int   `json:"temp"`
+	IconCD     *int   `json:"icon_cd"`
+	IconCode   *int   `json:"icon_code"`
 	// QPF is this hour's forecast precipitation amount, same units as the
 	// daily forecast's QPF.
 	QPF *float64 `json:"qpf"`
