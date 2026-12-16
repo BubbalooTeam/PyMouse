@@ -107,6 +107,20 @@ func ToggleAutoMediaProvider(chatID int64, media string, defaultEnabled bool) mo
 	return settings
 }
 
+func SetAutoMediaProviderEnabled(chatID int64, media string, enabled bool) {
+	settings := GetChatSettings(chatID)
+	if settings.AutoMedia == nil {
+		settings.AutoMedia = map[string]bool{}
+	}
+	if current, configured := settings.AutoMedia[media]; configured && current == enabled {
+		return
+	}
+	settings.AutoMedia[media] = enabled
+	database.NewMongoCollection("chats").UpdateOne(bson.M{"chat_id": chatID}, bson.M{
+		"settings.auto-media": settings.AutoMedia,
+	})
+}
+
 func copyMediaSettings(settings map[string]bool) map[string]bool {
 	copy := make(map[string]bool, len(settings))
 	for media, enabled := range settings {

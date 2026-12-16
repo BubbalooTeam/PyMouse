@@ -5,7 +5,9 @@ import (
 	"os"
 	"strings"
 
+	"pymouse/pymouse/database/repositories"
 	"pymouse/pymouse/helpers/i18n"
+	"pymouse/pymouse/helpers/telegram"
 	"pymouse/pymouse/helpers/utils"
 
 	"github.com/mymmrac/telego"
@@ -24,6 +26,8 @@ func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
 		query = strings.TrimRight(strings.TrimSpace(update.Message.Text), ".,!?)]}")
 	}
 	bot := ctx.Bot()
+	messageText := strings.TrimSpace(update.Message.Text)
+	autoDownload := !strings.HasPrefix(messageText, "/") && !strings.HasPrefix(messageText, "!")
 	l := i18n.Locale(update.Message.Chat)
 	if query == "" {
 		bot.SendMessage(ctx, &telego.SendMessageParams{
@@ -90,6 +94,9 @@ func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
 			}
 			_ = file.Close()
 			if err != nil {
+				if autoDownload && telegram.IsChatSendPermissionError(err) {
+					disableAutoDownload(update.Message.Chat.ID)
+				}
 				return err
 			}
 			start = end
@@ -124,11 +131,18 @@ func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
 			closeMediaFile(entry)
 		}
 		if err != nil {
+			if autoDownload && telegram.IsChatSendPermissionError(err) {
+				disableAutoDownload(update.Message.Chat.ID)
+			}
 			return err
 		}
 		start = end
 	}
 	return nil
+}
+
+func disableAutoDownload(chatID int64) {
+	repositories.SetAutoMediaProviderEnabled(chatID, "tiktok", false)
 }
 
 func closeMediaFile(media telego.InputMedia) {

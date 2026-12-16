@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"pymouse/pymouse/database/repositories"
+	"pymouse/pymouse/helpers/telegram"
 	"pymouse/pymouse/middlewares"
 
 	"github.com/go-co-op/gocron/v2"
@@ -73,6 +74,10 @@ func sendBigBenChimes(bot *telego.Bot, location *time.Location) {
 			Text:   bongs,
 		}); err != nil {
 			logrus.Errorf("Failed to send BIG BEN chimes to chat %d: %v", chat.ChatID, err)
+			if telegram.IsChatSendPermissionError(err) {
+				repositories.SetBotFeatureEnabled(chat.ChatID, "miscellaneous.bigben", false, false, true)
+				logrus.Infof("Disabled BIG BEN in chat %d after Telegram denied message delivery", chat.ChatID)
+			}
 		}
 	}
 }
