@@ -29,7 +29,10 @@ const (
 	// Height used when there is no Civil Defense banner: the banner area is
 	// dropped instead of leaving an empty strip at the bottom.
 	cardCompactH = 214.0
-	cardScale    = 4.0
+	// cardExtendedH adds room for the rain chart panel below the existing
+	// hourly/weekly panels of the extended ("+") card.
+	cardExtendedH = cardFullH + 58.0
+	cardScale     = 4.0
 )
 
 // ---------------------------------------------------------------- fonts ----
@@ -484,6 +487,8 @@ var cardStringsPT = cardStrings{
 	"minmax":      "Mínima de %d, máxima de %d.",
 	"extend":      "Extender",
 	"back":        "Voltar",
+	"rain_chart":  "Chuva (%s/h)",
+	"rain_today":  "Hoje: %.1f%s",
 }
 
 var cardStringsEN = cardStrings{
@@ -501,6 +506,8 @@ var cardStringsEN = cardStrings{
 	"minmax":      "Low of %d, high of %d.",
 	"extend":      "Extend",
 	"back":        "Back",
+	"rain_chart":  "Rain (%s/h)",
+	"rain_today":  "Today: %.1f%s",
 }
 
 // tr resolves a card string. A "weather.card.<key>" entry in the bot's locale
@@ -527,16 +534,16 @@ func translationMissing(v, key string) bool {
 	return strings.Contains(u, "STRING_UNAVAL") || strings.Contains(u, "%!(")
 }
 
-type unitSet struct{ temp, speed string }
+type unitSet struct{ temp, speed, precip string }
 
 func unitsFor(l func(string) string) unitSet {
 	switch strings.ToLower(l("weather.units")) {
 	case "e":
-		return unitSet{"°F", "mph"}
+		return unitSet{"°F", "mph", "in"}
 	case "h":
-		return unitSet{"°C", "mph"}
+		return unitSet{"°C", "mph", "mm"}
 	}
-	return unitSet{"°C", "km/h"}
+	return unitSet{"°C", "km/h", "mm"}
 }
 
 func capitalizeFirst(s string) string {
@@ -682,6 +689,7 @@ type hourEntry struct {
 	label string
 	temp  string
 	icon  int
+	qpf   float64 // forecast precipitation for that hour, in units.precip
 }
 
 func hourlyEntries(weather *WeatherResponse, l func(string) string, now time.Time, units unitSet) []hourEntry {
@@ -690,6 +698,7 @@ func hourlyEntries(weather *WeatherResponse, l func(string) string, now time.Tim
 		label: strings.ToUpper(tr(l, "now")),
 		temp:  fmt.Sprintf("%d°", obs.Temperature),
 		icon:  obs.IconCode,
+		qpf:   obs.Precip1Hour,
 	}}
 	if weather.HourlyForecast == nil {
 		return out
@@ -709,14 +718,71 @@ func hourlyEntries(weather *WeatherResponse, l func(string) string, now time.Tim
 		case h.IconCode != nil:
 			code = *h.IconCode
 		}
+		qpf := 0.0
+		if h.QPF != nil {
+			qpf = *h.QPF
+		}
 		out = append(out, hourEntry{
 			label: fmt.Sprintf("%02d", t.Hour()),
 			temp:  fmt.Sprintf("%d°", *h.Temp),
 			icon:  code,
+			qpf:   qpf,
 		})
 	}
 	return out
 }
+
+// dailyRainTotal returns today's forecast total precipitation (the daily
+// forecast's own QPF, already in units.precip), or false when unavailable.
+func dailyRainTotal(weather *WeatherResponse) (float64, bool) {
+	if weather.DailyForecast == nil || len(weather.DailyForecast.Forecast) == 0 {
+		return 0, false
+	}
+	q := weather.DailyForecast.Forecast[0].QPF
+	if q == nil {
+		return 0, false
+	}
+	return *q, true
+}
+
+// drawRainChart draws a small bar chart of hours' precipitation (one bar per
+// hourColumnX column, aligned under the hourly panel above it) plus today's
+// forecast total, inside the panel at (x, y, w, h).
+func (c *card) drawRainChart(x, y, w, h float64, hours []hourEntry, total float64, haveTotal bool, units unitSet, l func(string) string) {
+	title := strings.ToUpper(fmt.Sprintf(tr(l, "rain_chart"), units.precip))
+	c.text(title, x+16, y+13.5, wBold, 9.5, 0.76, alignLeft)
+	if haveTotal {
+		label := fmt.Sprintf(tr(l, "rain_today"), total, units.precip)
+		c.text(label, x+w-16, y+13.5, wSemiBold, 9.5, 0.76, alignRight)
+	}
+
+	maxQPF := 0.0
+	for _, hr := range hours {
+		if hr.qpf > maxQPF {
+			maxQPF = hr.qpf
+		}
+	}
+
+	const (
+		barW    = 14.0
+		barMaxH = 24.0
+	)
+	base := y + h - 8.0
+	for i, hr := range hours {
+		if i >= len(hourColumnX) {
+			break
+		}
+		cx := hourColumnX[i]
+		bh := 2.0
+		alpha := uint8(60)
+		if maxQPF > 0 && hr.qpf > 0 {
+			bh = math.Max(2.0, barMaxH*hr.qpf/maxQPF)
+			alpha = 217
+		}
+		c.roundRect(cx-barW/2, base-bh, barW, bh, 3, color.NRGBA{79, 168, 255, alpha})
+	}
+}
+
 
 func renderExtendedCard(weather *WeatherResponse, l func(string) string, options WeatherOptions) (string, error) {
 	weather.ensureHourly(l)
@@ -729,7 +795,7 @@ func renderExtendedCard(weather *WeatherResponse, l func(string) string, options
 	cond := classifyIcon(obs.IconCode)
 	units := unitsFor(l)
 
-	c, err := newCard(cardFullH)
+	c, err := newCard(cardExtendedH)
 	if err != nil {
 		return "", err
 	}
@@ -738,6 +804,7 @@ func renderExtendedCard(weather *WeatherResponse, l func(string) string, options
 	c.panel(36, 75, 512, 103, 15)
 	c.panel(36, 184, 328, 49, 12)
 	c.panel(375, 184, 173, 49, 12)
+	c.panel(36, 241, 512, 47, 12)
 
 	c.header(li, now.In(loc), 285)
 
@@ -764,6 +831,10 @@ func renderExtendedCard(weather *WeatherResponse, l func(string) string, options
 		c.icon(h.icon, cx, 129.865+19.5/2, 19.5)
 		c.text(h.temp, cx, 160.2, wBold, 11, 0.76, alignCenter)
 	}
+
+	// Rain chart panel (below the hourly/weekly panels).
+	total, haveTotal := dailyRainTotal(weather)
+	c.drawRainChart(36, 241, 512, 47, hours, total, haveTotal, units, l)
 
 	// Weekly strip.
 	period := "day"

@@ -51,12 +51,13 @@ type WeatherLocationInfo struct {
 
 type WeatherInfo struct {
 	WxObservations struct {
-		Temperature          int    `json:"temperature"`
-		TemperatureFeelsLike int    `json:"temperatureFeelsLike"`
-		Humidity             int    `json:"relativeHumidity"`
-		WindSpeed            int    `json:"windSpeed"`
-		IconCode             int    `json:"iconCode"`
-		WXPhraseLong         string `json:"wxPhraseLong"`
+		Temperature          int     `json:"temperature"`
+		TemperatureFeelsLike int     `json:"temperatureFeelsLike"`
+		Humidity             int     `json:"relativeHumidity"`
+		WindSpeed            int     `json:"windSpeed"`
+		IconCode             int     `json:"iconCode"`
+		WXPhraseLong         string  `json:"wxPhraseLong"`
+		Precip1Hour          float64 `json:"precip1Hour"`
 	} `json:"v3-wx-observations-current"`
 }
 
@@ -69,8 +70,11 @@ type WeatherDailyForecastInfo struct {
 	Date           string          `json:"dow"`
 	TemperatureMax *int            `json:"max_temp"`
 	TemperatureMin *int            `json:"min_temp"`
-	Day            *ForecastPeriod `json:"day,omitempty"`
-	Night          *ForecastPeriod `json:"night,omitempty"`
+	// QPF is the forecast's total precipitation for the day (quantitative
+	// precipitation forecast), already in the response's own units (mm or in).
+	QPF   *float64        `json:"qpf"`
+	Day   *ForecastPeriod `json:"day,omitempty"`
+	Night *ForecastPeriod `json:"night,omitempty"`
 }
 
 type WeatherDailyForecast struct {
@@ -79,10 +83,13 @@ type WeatherDailyForecast struct {
 
 // WeatherHourlyInfo is one entry of the hourly forecast.
 type WeatherHourlyInfo struct {
-	ValidLocal string `json:"fcst_valid_local"`
-	Temp       *int   `json:"temp"`
-	IconCD     *int   `json:"icon_cd"`
-	IconCode   *int   `json:"icon_code"`
+	ValidLocal string   `json:"fcst_valid_local"`
+	Temp       *int     `json:"temp"`
+	IconCD     *int     `json:"icon_cd"`
+	IconCode   *int     `json:"icon_code"`
+	// QPF is this hour's forecast precipitation amount, same units as the
+	// daily forecast's QPF.
+	QPF *float64 `json:"qpf"`
 }
 
 type WeatherHourlyForecast struct {
