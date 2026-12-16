@@ -184,13 +184,18 @@ func (c *card) text(s string, x, baseline float64, w fontWeight, size, alpha flo
 	c.dc.DrawString(s, px, c.s(baseline))
 }
 
-// fitSize shrinks size so s fits in maxW (never below 60%).
-func (c *card) fitSize(s string, w fontWeight, size, maxW float64) float64 {
+// fitSize shrinks size so s fits in maxW, never going below minScale*size (so
+// a single pathologically long run of text can't shrink to the point of
+// becoming illegible). Pass a lower minScale for text whose box is narrow
+// relative to how long real-world values for it tend to run (e.g. a full
+// weather condition sentence), and 0.6 — the long-standing default for
+// titles/labels — everywhere else.
+func (c *card) fitSize(s string, w fontWeight, size, maxW, minScale float64) float64 {
 	tw := c.textWidth(s, w, size)
 	if tw <= maxW || tw == 0 {
 		return size
 	}
-	return math.Max(size*0.6, size*maxW/tw)
+	return math.Max(size*minScale, size*maxW/tw)
 }
 
 func (c *card) truncate(s string, w fontWeight, size, maxW float64) string {
@@ -587,14 +592,14 @@ func locationOf(li *WeatherLocationInfo) *time.Location {
 
 func (c *card) header(li *WeatherLocationInfo, localNow time.Time, titleMaxW float64) {
 	title, region := splitLocation(li)
-	size := c.fitSize(title, wBold, 22.7, titleMaxW)
+	size := c.fitSize(title, wBold, 22.7, titleMaxW, 0.6)
 	c.text(title, 36.8, 44.1, wBold, size, 0.93, alignLeft)
 
 	sub := localNow.Format("15:04")
 	if region != "" {
 		sub = region + " | " + sub
 	}
-	subSize := c.fitSize(sub, wSemiBold, 16.7, titleMaxW)
+	subSize := c.fitSize(sub, wSemiBold, 16.7, titleMaxW, 0.6)
 	c.text(sub, 36.7, 61.0, wSemiBold, subSize, 0.45*0.93, alignLeft)
 }
 
@@ -633,7 +638,7 @@ func renderNormalCard(weather *WeatherResponse, l func(string) string, options W
 	// Temperature and condition.
 	c.text(fmt.Sprintf("%d%s", obs.Temperature, units.temp), 153.1, 139.0, wBold, 46, 0.93, alignLeft)
 	phrase := obs.WXPhraseLong
-	psize := c.fitSize(phrase, wMedium, 21.3, 274)
+	psize := c.fitSize(phrase, wMedium, 21.3, 274, 0.4)
 	c.text(phrase, 152.4, 160.0, wMedium, psize, 0.93*0.7, alignLeft)
 
 	// Stats block, right aligned.
@@ -655,7 +660,7 @@ func renderNormalCard(weather *WeatherResponse, l func(string) string, options W
 	if showAlert {
 		c.drawWarningIcon(36, 195)
 		head := tr(l, "civil")
-		hs := c.fitSize(head, wBold, 17.9, 500)
+		hs := c.fitSize(head, wBold, 17.9, 500, 0.6)
 		c.text(head, 61.6, 210.2, wBold, hs, 1, alignLeft)
 		detail := weather.CivilAlert.Summary
 		if detail != "" {
