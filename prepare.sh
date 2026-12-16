@@ -4,7 +4,7 @@
 #
 # What it does:
 #   1. Downloads the card fonts that are missing:
-#        - SF Pro Rounded (only the weights the bot actually uses)
+#        - Inter (only the weights the bot actually uses)
 #        - Apple Color Emoji (Linux build, ~116 MB, optional)
 #      If a download fails, it falls back to a system font / system emoji so
 #      the bot still builds and renders.
@@ -75,14 +75,15 @@ FONT_DIR="pymouse/assets/fonts"
 EMOJI_DIR="$FONT_DIR/emoji"
 EMOJI_FILE="$EMOJI_DIR/AppleColorEmoji-Linux.ttf"
 
-SF_REPO_ZIP="https://github.com/sahibjotsaggu/San-Francisco-Pro-Fonts/archive/refs/heads/master.zip"
+INTER_ZIP="https://github.com/rsms/inter/releases/download/v4.1/Inter-4.1.zip"
 EMOJI_STATIC_URL="https://github.com/samuelngs/apple-emoji-ttf/releases/latest/download/AppleColorEmoji-Linux.ttf"
 
-SF_FONTS="SF-Pro-Rounded-Black.otf
-SF-Pro-Rounded-Bold.otf
-SF-Pro-Rounded-Heavy.otf
-SF-Pro-Rounded-Regular.otf
-SF-Pro-Rounded-Semibold.otf"
+INTER_FONTS="Inter-Black.ttf
+Inter-Bold.ttf
+Inter-ExtraBold.ttf
+Inter-Medium.ttf
+Inter-Regular.ttf
+Inter-SemiBold.ttf"
 
 # ---------------------------------------------------------------------------
 # Download / archive helpers
@@ -135,9 +136,9 @@ emoji_url() {
 # ---------------------------------------------------------------------------
 # Font detection / fallbacks
 # ---------------------------------------------------------------------------
-print_missing_sf() {
+print_missing_inter() {
 	local f
-	for f in $SF_FONTS; do
+	for f in $INTER_FONTS; do
 		[ -s "$FONT_DIR/$f" ] || printf '%s\n' "$f"
 	done
 }
@@ -192,11 +193,11 @@ apply_font_fallbacks() {
 	mkdir -p "$FONT_DIR" || return 1
 
 	sysfont="$(system_font_file)" || sysfont=""
-	for f in $SF_FONTS; do
+	for f in $INTER_FONTS; do
 		[ -s "$FONT_DIR/$f" ] && continue
 		if [ -n "$sysfont" ]; then
 			cp -f "$sysfont" "$FONT_DIR/$f"
-			warn "SF Pro Rounded unavailable; using $(basename "$sysfont") for $f."
+			warn "Inter unavailable; using $(basename "$sysfont") for $f."
 		else
 			fail "No system font found to substitute for $f."
 		fi
@@ -222,7 +223,7 @@ install_fonts() {
 	while IFS= read -r f; do
 		[ -n "$f" ] && missing+=("$f")
 	done <<EOF
-$(print_missing_sf)
+$(print_missing_inter)
 EOF
 	[ -s "$EMOJI_FILE" ] || need_emoji=1
 
@@ -233,7 +234,7 @@ EOF
 
 	info "Card fonts"
 	if [ ${#missing[@]} -gt 0 ]; then
-		say "  Missing SF Pro Rounded: ${missing[*]}"
+		say "  Missing Inter: ${missing[*]}"
 	fi
 	[ "$need_emoji" -eq 1 ] && say "  Missing Apple Color Emoji (optional, ~116 MB)"
 	say ""
@@ -254,10 +255,9 @@ EOF
 	trap "rm -rf -- '$tmp'" EXIT INT TERM
 
 	if [ ${#missing[@]} -gt 0 ]; then
-		if download "$SF_REPO_ZIP" "$tmp/sf.zip"; then
-			if extract_zip "$tmp/sf.zip" "$tmp/sf"; then
-				src="$(find "$tmp/sf" -maxdepth 2 -type d -name 'San-Francisco-Pro-Fonts-*' 2>/dev/null | head -n1)"
-				[ -z "$src" ] && src="$tmp/sf"
+		if download "$INTER_ZIP" "$tmp/inter.zip"; then
+			if extract_zip "$tmp/inter.zip" "$tmp/inter"; then
+				src="$tmp/inter/extras/ttf"
 				for f in "${missing[@]}"; do
 					if [ -f "$src/$f" ]; then
 						cp -f "$src/$f" "$FONT_DIR/$f"
@@ -267,10 +267,10 @@ EOF
 					fi
 				done
 			else
-				warn "Could not extract the SF Pro archive."
+				warn "Could not extract the Inter archive."
 			fi
 		else
-			warn "Could not download the SF Pro archive."
+			warn "Could not download the Inter archive."
 		fi
 	fi
 

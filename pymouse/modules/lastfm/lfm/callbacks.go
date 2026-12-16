@@ -26,7 +26,7 @@ const recentLimit = 5
 func fontSet() scrobblecard.Fonts {
 	return scrobblecard.Fonts{
 		OpenSans: "pymouse/assets/fonts/opensans.ttf",
-		Rounded:  "pymouse/assets/fonts/SF-Pro-Rounded-Semibold.otf",
+		Rounded:  "pymouse/assets/fonts/Inter-SemiBold.ttf",
 		Arial:    "pymouse/assets/fonts/arial.ttf",
 		Unicode:  "pymouse/assets/fonts/notosans-unicode.ttf",
 		CJK:      "pymouse/assets/fonts/notosanscjk-sc.otf",

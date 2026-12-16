@@ -45,33 +45,20 @@ const (
 
 const cardFontDir = "pymouse/assets/fonts/"
 
-// The card uses SF Pro, the same family as the music card, and nothing else:
-// if none of the files below exists the card returns an error instead of
-// silently using another font. Put the exact file names your music card loads
-// FIRST in each list (they are tried in order).
+// The card uses Inter, the same family as the music card, and nothing else:
+// if a file below is missing the card returns an error instead of silently
+// using another font.
 var cardFontFiles = map[fontWeight][]string{
-	wRegular: {
-		"SF-Pro-Display-Regular.otf", "SF-Pro-Text-Regular.otf", "SF-Pro-Regular.otf", "SFPro-Regular.otf",
-		"SF-Pro-Rounded-Regular.otf",
-	},
-	wMedium: {
-		"SF-Pro-Display-Medium.otf", "SF-Pro-Text-Medium.otf", "SF-Pro-Medium.otf", "SFPro-Medium.otf",
-		"SF-Pro-Rounded-Medium.otf", "SF-Pro-Rounded-Regular.otf",
-	},
-	wSemiBold: {
-		"SF-Pro-Display-Semibold.otf", "SF-Pro-Text-Semibold.otf", "SF-Pro-Semibold.otf", "SFPro-Semibold.otf",
-		"SF-Pro-Rounded-Semibold.otf", "SF-Pro-Rounded-Bold.otf",
-	},
-	wBold: {
-		"SF-Pro-Display-Bold.otf", "SF-Pro-Text-Bold.otf", "SF-Pro-Bold.otf", "SFPro-Bold.otf",
-		"SF-Pro-Rounded-Bold.otf",
-	},
+	wRegular:  {"Inter-Regular.ttf"},
+	wMedium:   {"Inter-Medium.ttf"},
+	wSemiBold: {"Inter-SemiBold.ttf"},
+	wBold:     {"Inter-Bold.ttf"},
 }
 
 // fontSizeScale converts the design's sizes (measured on the SF Pro mockups,
-// where the cap height is 0.705 em) so text keeps the same visual size. Tweak
-// it if the text looks slightly large or small with your SF Pro files.
-const fontSizeScale = 1.03
+// where the cap height is 0.705 em) so text keeps the same visual size with
+// Inter, whose cap height is 0.727 em.
+const fontSizeScale = 1.0
 
 type faceKey struct {
 	w    fontWeight
@@ -103,7 +90,7 @@ func newCardFonts() (*cardFonts, error) {
 			break
 		}
 		if lastErr != nil {
-			return nil, fmt.Errorf("weather card: SF Pro font not found in %s (tried %v): %w", cardFontDir, files, lastErr)
+			return nil, fmt.Errorf("weather card: Inter font not found in %s (tried %v): %w", cardFontDir, files, lastErr)
 		}
 	}
 	return cf, nil
