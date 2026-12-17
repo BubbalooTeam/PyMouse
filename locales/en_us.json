@@ -402,6 +402,7 @@
         "steal": {
             "usage": "<b>Reply to a sticker or photo first.</b>\n\n<b>Usage:</b> <code>/steal [pack name] [emoji]</code>",
             "working": "<b>Stealing sticker...</b>",
+            "converting": "<b>Converting video or GIF to WEBM...</b>",
             "success": "<b>Sticker stolen successfully!</b>\n<b>Emoji:</b> %s\n\n<i>Click the button below to access the pack.</i>"
         },
         "stealpack": {
@@ -430,14 +431,18 @@
         "mypacks": {
             "none": "<b>You don't have any tracked sticker packs yet.</b>",
             "header": "<b>%s's sticker packs:</b>",
-            "row": "%d. <b>%s</b>",
+            "row": "%d. %s",
             "default-mark": "✓"
         },
         "switch": {
             "usage": "<b>Choose a pack by index or name.</b>\n\n<b>Usage:</b> <code>/switch [index or name]</code>",
             "not-found": "<b>Could not find a pack with index or name:</b> <code>%s</code>",
             "already": "<b>%s is already your default pack.</b>",
-            "done": "<b>Default sticker pack changed to %s.</b>"
+            "done": "<b>Default sticker pack changed to %s.</b>",
+            "choose": "<b>Choose your default pack:</b>",
+            "no-selectable": "<b>No pack with 120 stickers or fewer is available to select.</b>",
+            "too-large": "This pack has more than 120 stickers and cannot be selected.",
+            "private-only": "Use this selection in a private chat with the bot."
         },
         "delpack": {
             "usage": "<b>Choose a pack by index or name.</b>\n\n<b>Usage:</b> <code>/delpack [index or name]</code>",

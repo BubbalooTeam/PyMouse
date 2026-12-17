@@ -16,10 +16,12 @@ import (
 	"context"
 	"crypto/sha1"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"pymouse/pymouse/config"
 	"pymouse/pymouse/database/models"
 	"pymouse/pymouse/database/repositories"
@@ -77,21 +79,6 @@ func defaultPackTitle(firstName string, packIndex int) string {
 		nameRunes = nameRunes[:maxNameRunes]
 	}
 	return normalizePackTitle(string(nameRunes) + suffix)
-}
-
-func (media replyMedia) packType() string {
-	return packKind(media.format)
-}
-
-func packKind(format string) string {
-	switch format {
-	case "animated":
-		return "anim"
-	case "video":
-		return "video"
-	default:
-		return "static"
-	}
 }
 
 // buildPackID derives a deterministic, Telegram-legal sticker set short name
@@ -172,6 +159,12 @@ func extractReplyMedia(reply *telego.Message) (replyMedia, bool) {
 	if len(reply.Photo) > 0 {
 		return replyMedia{fileID: reply.Photo[len(reply.Photo)-1].FileID, format: "photo"}, true
 	}
+	if reply.Video != nil {
+		return replyMedia{fileID: reply.Video.FileID, format: "video"}, true
+	}
+	if reply.Animation != nil {
+		return replyMedia{fileID: reply.Animation.FileID, format: "video"}, true
+	}
 	return replyMedia{}, false
 }
 
@@ -249,12 +242,57 @@ func preparePhotoSticker(ctx context.Context, bot *telego.Bot, fileID string) (s
 	return outPath, nil
 }
 
+func prepareVideoSticker(ctx context.Context, bot *telego.Bot, fileID string) (string, error) {
+	src, err := downloadTelegramFile(ctx, bot, fileID, downloadDir(), uuid.NewString()+".src")
+	if err != nil {
+		return "", err
+	}
+	defer os.Remove(src)
+	probe := exec.CommandContext(ctx, "ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "json", src)
+	output, err := probe.Output()
+	if err != nil {
+		return "", errors.New("could not inspect this video")
+	}
+	var info struct {
+		Format struct {
+			Duration string `json:"duration"`
+		} `json:"format"`
+	}
+	if err := json.Unmarshal(output, &info); err != nil {
+		return "", errors.New("could not inspect this video")
+	}
+	duration, err := strconv.ParseFloat(info.Format.Duration, 64)
+	if err != nil || duration <= 0 || duration > 3.5 {
+		return "", errors.New("video or GIF must be 3.5 seconds or shorter")
+	}
+	dst := downloadDir() + "/" + uuid.NewString() + ".webm"
+	filter := "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,fps=30,format=yuva420p"
+	cmd := exec.CommandContext(ctx, "ffmpeg", "-y", "-i", src, "-t", "3.5", "-an", "-vf", filter, "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32", "-deadline", "good", "-cpu-used", "2", dst)
+	if _, err := cmd.CombinedOutput(); err != nil {
+		os.Remove(dst)
+		return "", errors.New("could not convert this video or GIF into a sticker")
+	}
+	return dst, nil
+}
+
 // buildInputSticker prepares a telego.InputSticker for media and a cleanup
 // func for any temporary file it created. An existing sticker is referenced
 // by file ID directly (Telegram already has it in the right format), so this
 // only touches disk for photos.
 func buildInputSticker(ctx context.Context, bot *telego.Bot, media replyMedia, emoji string) (telego.InputSticker, func(), error) {
 	noop := func() {}
+	if media.format == "video" {
+		path, err := prepareVideoSticker(ctx, bot, media.fileID)
+		if err != nil {
+			return telego.InputSticker{}, noop, err
+		}
+		file, err := os.Open(path)
+		if err != nil {
+			os.Remove(path)
+			return telego.InputSticker{}, noop, errors.New("could not read the prepared sticker")
+		}
+		return telego.InputSticker{Sticker: telegoutil.File(file), Format: "video", EmojiList: []string{emoji}}, func() { file.Close(); os.Remove(path) }, nil
+	}
 	if media.format != "photo" {
 		return telego.InputSticker{
 			Sticker:   telego.InputFile{FileID: media.fileID},

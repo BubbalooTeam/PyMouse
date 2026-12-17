@@ -399,6 +399,7 @@
         "steal": {
             "usage": "<b>Responda a um adesivo ou foto primeiro.</b>\n\n<b>Uso:</b> <code>/steal [nome do pacote] [emoji]</code>",
             "working": "<b>Roubando adesivo...</b>",
+            "converting": "<b>Convertendo vídeo ou GIF para WEBM...</b>",
             "success": "<b>Adesivo roubado com sucesso!</b>\n<b>Emoji:</b> %s\n\n<i>O pacote pode ser acessado clicando no botão abaixo.</i>"
         },
         "stealpack": {
@@ -427,14 +428,18 @@
         "mypacks": {
             "none": "<b>Você ainda não tem pacotes de adesivos rastreados.</b>",
             "header": "<b>Pacotes de adesivos de %s:</b>",
-            "row": "%d. <b>%s</b>",
+            "row": "%d. %s",
             "default-mark": "✓"
         },
         "switch": {
             "usage": "<b>Escolha um pacote por índice ou nome.</b>\n\n<b>Uso:</b> <code>/switch [índice ou nome]</code>",
             "not-found": "<b>Não encontrei um pacote com índice ou nome:</b> <code>%s</code>",
             "already": "<b>%s já é seu pacote padrão.</b>",
-            "done": "<b>Pacote de adesivos padrão alterado para %s.</b>"
+            "done": "<b>Pacote de adesivos padrão alterado para %s.</b>",
+            "choose": "<b>Escolha seu pacote padrão:</b>",
+            "no-selectable": "<b>Nenhum pacote com até 120 adesivos disponível para seleção.</b>",
+            "too-large": "Esse pacote tem mais de 120 adesivos e não pode ser selecionado.",
+            "private-only": "Use essa seleção no privado com o bot."
         },
         "delpack": {
             "usage": "<b>Escolha um pacote por índice ou nome.</b>\n\n<b>Uso:</b> <code>/delpack [índice ou nome]</code>",

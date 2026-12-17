@@ -4,6 +4,7 @@ import (
 	"pymouse/pymouse/client"
 	"pymouse/pymouse/helpers/telegram"
 	"pymouse/pymouse/middlewares"
+	"regexp"
 
 	th "github.com/mymmrac/telego/telegohandler"
 )
@@ -20,5 +21,6 @@ func LoadModule(bS *client.BotStruct) {
 	bS.Handler.Handle(DelSticker, th.And(telegram.Command("delsticker", bS.Client.Username()), telegram.DisableAbleHandle("stickers", "delsticker")))
 	bS.Handler.Handle(MyPacks, th.And(telegram.Command("mypacks", bS.Client.Username()), telegram.DisableAbleHandle("stickers", "mypacks")))
 	bS.Handler.Handle(Switch, th.And(telegram.Command("switch", bS.Client.Username()), telegram.DisableAbleHandle("stickers", "switch")))
+	bS.Handler.Handle(SwitchCallback, th.CallbackDataMatches(regexp.MustCompile(`^StickerSwitch\|\d+$`)))
 	bS.Handler.Handle(DelPack, th.And(telegram.Command("delpack", bS.Client.Username()), telegram.DisableAbleHandle("stickers", "delpack")))
 }

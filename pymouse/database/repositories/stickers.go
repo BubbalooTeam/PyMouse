@@ -35,13 +35,12 @@ func GetDefaultStickerPack(userID int64) *models.StickerPack {
 
 // UpsertStickerPack records a pack. A brand new pack becomes the default when
 // no other pack is currently marked as default.
-func UpsertStickerPack(userID int64, packID, title, packType string) {
+func UpsertStickerPack(userID int64, packID, title string) {
 	packs := GetStickerPacks(userID)
 	isDefault := true
 	for i := range packs {
 		if packs[i].PackID == packID {
 			packs[i].Title = title
-			packs[i].PackType = packType
 			saveStickerPacks(userID, packs)
 			return
 		}
@@ -50,7 +49,7 @@ func UpsertStickerPack(userID int64, packID, title, packType string) {
 		}
 	}
 	packs = append(packs, models.StickerPack{
-		PackID: packID, Title: title, PackType: packType,
+		PackID: packID, Title: title,
 		PackIndex: len(packs) + 1, IsDefault: isDefault,
 	})
 	saveStickerPacks(userID, packs)

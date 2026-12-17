@@ -77,6 +77,12 @@ func Steal(ctx *telegohandler.Context, update telego.Update) error {
 		return nil
 	}
 	packID := buildPackID(userID, title, botUser.Username)
+	if media.format == "video" {
+		_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
+			Text: l("stickers.steal.converting"), ParseMode: "HTML",
+		})
+	}
 
 	input, cleanup, err := buildInputSticker(ctx, bot, media, emoji)
 	if err != nil {
@@ -96,8 +102,7 @@ func Steal(ctx *telegohandler.Context, update telego.Update) error {
 		})
 		return nil
 	}
-	packType := media.packType()
-	repositories.UpsertStickerPack(userID, packID, title, packType)
+	repositories.UpsertStickerPack(userID, packID, title)
 
 	text := fmt.Sprintf(l("stickers.steal.success"), html.EscapeString(emoji))
 	_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
@@ -233,11 +238,7 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 		})
 		return nil
 	}
-	packType := "static"
-	if len(sourceSet.Stickers) > 0 {
-		packType = packKind(stickerFormat(sourceSet.Stickers[0]))
-	}
-	repositories.UpsertStickerPack(userID, packID, title, packType)
+	repositories.UpsertStickerPack(userID, packID, title)
 
 	var text string
 	switch {
@@ -417,20 +418,16 @@ func MyPacks(ctx *telegohandler.Context, update telego.Update) error {
 
 	var lines []string
 	lines = append(lines, fmt.Sprintf(l("stickers.mypacks.header"), html.EscapeString(msg.From.FirstName)))
-	keyboard := &telego.InlineKeyboardMarkup{}
 	for i, p := range packs {
-		line := fmt.Sprintf(l("stickers.mypacks.row"), i+1, html.EscapeString(p.Title))
+		line := fmt.Sprintf(l("stickers.mypacks.row"), i+1, fmt.Sprintf(`<a href="%s">%s</a>`, packURL(p.PackID), html.EscapeString(p.Title)))
 		if p.IsDefault {
 			line += " " + l("stickers.mypacks.default-mark")
 		}
 		lines = append(lines, line)
-		keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []telego.InlineKeyboardButton{{
-			Text: l("stickers.view-pack"), URL: packURL(p.PackID),
-		}})
 	}
 	_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
 		ChatID: telegoutil.ID(msg.Chat.ID), Text: strings.Join(lines, "\n"),
-		ParseMode: "HTML", ReplyMarkup: keyboard,
+		ParseMode:       "HTML",
 		ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 	})
 	return err
@@ -451,10 +448,23 @@ func Switch(ctx *telegohandler.Context, update telego.Update) error {
 	}
 	target := strings.TrimSpace(utils.GetArgs(update))
 	if target == "" {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.switch.usage"), ParseMode: "HTML",
-			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
-		})
+		packs := validUserPacks(ctx, bot, msg.From.ID)
+		if len(packs) == 0 {
+			_, err := bot.SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.mypacks.none"), ParseMode: "HTML", ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID}})
+			return err
+		}
+		keyboard := &telego.InlineKeyboardMarkup{}
+		for i, pack := range packs {
+			set, err := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: pack.PackID})
+			if err == nil && len(set.Stickers) <= 120 {
+				keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []telego.InlineKeyboardButton{{Text: pack.Title, CallbackData: fmt.Sprintf("StickerSwitch|%d", i+1)}})
+			}
+		}
+		if len(keyboard.InlineKeyboard) == 0 {
+			_, err := bot.SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.switch.no-selectable"), ParseMode: "HTML", ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID}})
+			return err
+		}
+		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.switch.choose"), ParseMode: "HTML", ReplyMarkup: keyboard, ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID}})
 		return err
 	}
 
@@ -488,6 +498,42 @@ func Switch(ctx *telegohandler.Context, update telego.Update) error {
 		ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 	})
 	return err
+}
+
+// SwitchCallback changes the default pack from the /switch selection keyboard.
+func SwitchCallback(ctx *telegohandler.Context, update telego.Update) error {
+	cb := update.CallbackQuery
+	bot := ctx.Bot()
+	chat := cb.Message.GetChat()
+	l := i18n.Locale(chat)
+	answer := func(text string, alert bool) error {
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: text, ShowAlert: alert})
+	}
+	if cb.Message.GetChat().Type != telego.ChatTypePrivate {
+		return answer(l("stickers.switch.private-only"), true)
+	}
+	var index int
+	if _, err := fmt.Sscanf(cb.Data, "StickerSwitch|%d", &index); err != nil {
+		return answer(l("stickers.switch.not-found"), true)
+	}
+	packs := validUserPacks(ctx, bot, cb.From.ID)
+	if index < 1 || index > len(packs) {
+		return answer(l("stickers.switch.not-found"), true)
+	}
+	selected := packs[index-1]
+	set, err := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: selected.PackID})
+	if err != nil || len(set.Stickers) > 120 {
+		return answer(l("stickers.switch.too-large"), true)
+	}
+	if selected.IsDefault {
+		return answer(fmt.Sprintf(l("stickers.switch.already"), html.EscapeString(selected.Title)), false)
+	}
+	repositories.SetDefaultStickerPack(cb.From.ID, selected.PackID)
+	_, err = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: cb.Message.GetMessageID(), Text: fmt.Sprintf(l("stickers.switch.done"), html.EscapeString(selected.Title)), ParseMode: "HTML"})
+	if err != nil {
+		return err
+	}
+	return answer("", false)
 }
 
 // DelPack deletes one of the caller's tracked sticker sets entirely (via the

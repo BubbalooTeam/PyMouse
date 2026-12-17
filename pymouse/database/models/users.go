@@ -22,7 +22,6 @@ type StickerPack struct {
 	Title     string `bson:"pack_title" json:"pack_title"`
 	PackIndex int    `bson:"pack_index" json:"pack_index"`
 	PackID    string `bson:"pack_name" json:"pack_name"`
-	PackType  string `bson:"pack_type" json:"pack_type"`
 	IsDefault bool   `bson:"isDefault" json:"isDefault"`
 }
 
