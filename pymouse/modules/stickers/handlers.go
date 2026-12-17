@@ -51,7 +51,7 @@ func Steal(ctx *telegohandler.Context, update telego.Update) error {
 			title = def.Title
 		} else {
 			packIndex := len(repositories.GetStickerPacks(userID)) + 1
-			title = defaultPackTitle(msg.From.FirstName, media.packType(), packIndex)
+			title = defaultPackTitle(msg.From.FirstName, packIndex)
 		}
 	}
 	if emoji == "" {

@@ -62,7 +62,7 @@ func normalizePackTitle(title string) string {
 
 // defaultPackTitle is used when the caller gave no pack name and has no
 // default pack yet.
-func defaultPackTitle(firstName, packType string, packIndex int) string {
+func defaultPackTitle(firstName string, packIndex int) string {
 	name := strings.TrimSpace(firstName)
 	if name == "" {
 		name = "User"
@@ -71,7 +71,7 @@ func defaultPackTitle(firstName, packType string, packIndex int) string {
 	if len(nameRunes) > 20 {
 		nameRunes = nameRunes[:20]
 	}
-	suffix := fmt.Sprintf(" Pack's - %s v%d by PyMouse", packType, packIndex)
+	suffix := fmt.Sprintf(" Pack's v%d by PyMouse", packIndex)
 	maxNameRunes := 64 - len([]rune(suffix))
 	if len(nameRunes) > maxNameRunes {
 		nameRunes = nameRunes[:maxNameRunes]
