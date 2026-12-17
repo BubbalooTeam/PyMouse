@@ -1,6 +1,7 @@
 package repositories
 
 import (
+	"context"
 	"pymouse/pymouse/database"
 	"pymouse/pymouse/database/models"
 
@@ -36,6 +37,23 @@ func FindUser(UserID int64, UserName string) (UI *models.UsersInformations) {
 	}
 
 	return UI
+}
+
+func GetAllUsers() []models.UsersInformations {
+	collection := database.NewMongoCollection("users")
+	cursor, err := collection.FindAll(bson.M{})
+	if err != nil {
+		logrus.Errorf("Failed to retrieve users: %v", err)
+		return nil
+	}
+	defer cursor.Close(context.Background())
+
+	var users []models.UsersInformations
+	if err := cursor.All(context.Background(), &users); err != nil {
+		logrus.Errorf("Failed to decode users: %v", err)
+		return nil
+	}
+	return users
 }
 
 func UpdateUser(UserID int64, UserName string, FirstName string) {

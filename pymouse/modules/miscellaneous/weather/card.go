@@ -695,7 +695,7 @@ type hourEntry struct {
 func hourlyEntries(weather *WeatherResponse, l func(string) string, now time.Time, units unitSet) []hourEntry {
 	obs := weather.CurrentWeather.WxObservations
 	out := []hourEntry{{
-		label: strings.ToUpper(tr(l, "now")),
+		label: now.In(locationOf(weather.LocationInfo)).Format("15:04"),
 		temp:  fmt.Sprintf("%d°", obs.Temperature),
 		icon:  obs.IconCode,
 		qpf:   obs.Precip1Hour,
@@ -765,9 +765,9 @@ func (c *card) drawRainChart(x, y, w, h float64, hours []hourEntry, total float6
 
 	const (
 		barW    = 14.0
-		barMaxH = 24.0
+		barMaxH = 11.0
 	)
-	base := y + h - 8.0
+	base := y + h - 18.0
 	for i, hr := range hours {
 		if i >= len(hourColumnX) {
 			break
@@ -780,6 +780,12 @@ func (c *card) drawRainChart(x, y, w, h float64, hours []hourEntry, total float6
 			alpha = 217
 		}
 		c.roundRect(cx-barW/2, base-bh, barW, bh, 3, color.NRGBA{79, 168, 255, alpha})
+		// Keep the chart aligned with the hourly forecast above it. The first
+		// bar is the current observation; subsequent bars represent forecast
+		// hours, so show their local time and amount directly under each bar.
+		label := fmt.Sprintf("%.1f%s", hr.qpf, units.precip)
+		c.text(label, cx, base+7, wMedium, 7.2, 0.76, alignCenter)
+		c.text(hr.label, cx, base+15, wRegular, 6.8, 0.62, alignCenter)
 	}
 }
 
