@@ -222,7 +222,17 @@ func stickerSuffix(s *telego.Sticker) (string, bool) {
 func downloadTelegramFile(ctx context.Context, bot *telego.Bot, fileID, dir, filename string) (string, error) {
 	file, err := bot.GetFile(ctx, &telego.GetFileParams{FileID: fileID})
 	if err != nil || file == nil || file.FilePath == "" {
-		return "", errors.New("could not resolve the file")
+		// Local Bot API servers may not have the file cached even when the
+		// official API can resolve and serve it. Retry there before failing.
+		cloud := officialBotFor(bot)
+		if cloud == bot {
+			return "", errors.New("could not resolve the file")
+		}
+		file, err = cloud.GetFile(ctx, &telego.GetFileParams{FileID: fileID})
+		if err != nil || file == nil || file.FilePath == "" {
+			return "", errors.New("could not resolve the file")
+		}
+		bot = cloud
 	}
 
 	// A local Bot API server returns the file's absolute path on disk instead
@@ -245,11 +255,11 @@ func downloadTelegramFile(ctx context.Context, bot *telego.Bot, fileID, dir, fil
 	client := &http.Client{Timeout: 20 * time.Second}
 	resp, err := client.Do(req)
 	if err != nil {
-		return "", errors.New("could not download the file")
+		return downloadWithOfficialBot(ctx, bot, fileID, dir, filename)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return "", errors.New("could not download the file")
+		return downloadWithOfficialBot(ctx, bot, fileID, dir, filename)
 	}
 
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -262,6 +272,59 @@ func downloadTelegramFile(ctx context.Context, bot *telego.Bot, fileID, dir, fil
 	}
 	defer out.Close()
 	if _, err := out.ReadFrom(resp.Body); err != nil {
+		os.Remove(path)
+		return "", errors.New("could not save the file")
+	}
+	return path, nil
+}
+
+func officialBotFor(bot *telego.Bot) *telego.Bot {
+	const cloudAPIURL = "https://api.telegram.org"
+	if bot == nil || strings.HasPrefix(bot.FileDownloadURL(""), cloudAPIURL+"/") {
+		return bot
+	}
+	cloud, err := telego.NewBot(bot.Token(), telego.WithAPIServer(cloudAPIURL), telego.WithDiscardLogger())
+	if err != nil {
+		return bot
+	}
+	return cloud
+}
+
+func downloadWithOfficialBot(ctx context.Context, bot *telego.Bot, fileID, dir, filename string) (string, error) {
+	cloud := officialBotFor(bot)
+	if cloud == bot {
+		return "", errors.New("could not download the file")
+	}
+	file, err := cloud.GetFile(ctx, &telego.GetFileParams{FileID: fileID})
+	if err != nil || file == nil || file.FilePath == "" || filepath.IsAbs(file.FilePath) {
+		return "", errors.New("could not download the file")
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, cloud.FileDownloadURL(file.FilePath), nil)
+	if err != nil {
+		return "", errors.New("could not download the file")
+	}
+	resp, err := (&http.Client{Timeout: 20 * time.Second}).Do(req)
+	if err != nil {
+		return "", errors.New("could not download the file")
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return "", errors.New("could not download the file")
+	}
+	if err := os.MkdirAll(dir, 0755); err != nil {
+		return "", err
+	}
+	path := filepath.Join(dir, filename)
+	out, err := os.Create(path)
+	if err != nil {
+		return "", err
+	}
+	if _, err := out.ReadFrom(resp.Body); err != nil {
+		out.Close()
+		os.Remove(path)
+		return "", errors.New("could not save the file")
+	}
+	if err := out.Close(); err != nil {
 		os.Remove(path)
 		return "", errors.New("could not save the file")
 	}
