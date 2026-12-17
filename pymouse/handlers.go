@@ -15,6 +15,7 @@ import (
 	"pymouse/pymouse/modules/miscellaneous/gsmarena"
 	"pymouse/pymouse/modules/pm_menu"
 	"pymouse/pymouse/modules/statsfm"
+	"pymouse/pymouse/modules/stickers"
 	"pymouse/pymouse/modules/sudoers"
 	"sort"
 	"strings"
@@ -36,6 +37,7 @@ var (
 		"medias":        medias.LoadModule,
 		"miscellaneous": miscellaneous.LoadModule,
 		"pm_menu":       pm_menu.LoadModule,
+		"stickers":      stickers.LoadModule,
 		"statsfm":       statsfm.LoadModule,
 		"sudoers":       sudoers.LoadModules,
 	}

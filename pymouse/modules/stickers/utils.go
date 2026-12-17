@@ -53,23 +53,45 @@ func packURL(packID string) string {
 // Telegram's 1-64 character limit for sticker set titles.
 func normalizePackTitle(title string) string {
 	title = strings.TrimSpace(title)
-	if len(title) > 64 {
-		title = title[:64]
+	runes := []rune(title)
+	if len(runes) > 64 {
+		title = string(runes[:64])
 	}
 	return title
 }
 
 // defaultPackTitle is used when the caller gave no pack name and has no
 // default pack yet.
-func defaultPackTitle(l func(string) string, firstName string) string {
+func defaultPackTitle(firstName, packType string, packIndex int) string {
 	name := strings.TrimSpace(firstName)
 	if name == "" {
 		name = "User"
 	}
-	if len(name) > 35 {
-		name = name[:35]
+	nameRunes := []rune(name)
+	if len(nameRunes) > 20 {
+		nameRunes = nameRunes[:20]
 	}
-	return normalizePackTitle(fmt.Sprintf(l("stickers.default-pack-title"), name))
+	suffix := fmt.Sprintf(" Pack's - %s v%d by PyMouse", packType, packIndex)
+	maxNameRunes := 64 - len([]rune(suffix))
+	if len(nameRunes) > maxNameRunes {
+		nameRunes = nameRunes[:maxNameRunes]
+	}
+	return normalizePackTitle(string(nameRunes) + suffix)
+}
+
+func (media replyMedia) packType() string {
+	return packKind(media.format)
+}
+
+func packKind(format string) string {
+	switch format {
+	case "animated":
+		return "anim"
+	case "video":
+		return "video"
+	default:
+		return "static"
+	}
 }
 
 // buildPackID derives a deterministic, Telegram-legal sticker set short name

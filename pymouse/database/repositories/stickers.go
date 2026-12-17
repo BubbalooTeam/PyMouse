@@ -14,7 +14,7 @@ func GetStickerPacks(userID int64) []models.StickerPack {
 	if ui == nil {
 		return nil
 	}
-	return ui.StickerPacks
+	return ui.Stickers.Packs
 }
 
 // GetDefaultStickerPack returns the user's default pack, falling back to the
@@ -33,19 +33,26 @@ func GetDefaultStickerPack(userID int64) *models.StickerPack {
 	return nil
 }
 
-// UpsertStickerPack records a pack the user owns, updating its title if
-// already tracked. A brand new pack becomes the default when it's the user's
-// first one.
-func UpsertStickerPack(userID int64, packID, title string) {
+// UpsertStickerPack records a pack. A brand new pack becomes the default when
+// no other pack is currently marked as default.
+func UpsertStickerPack(userID int64, packID, title, packType string) {
 	packs := GetStickerPacks(userID)
+	isDefault := true
 	for i := range packs {
 		if packs[i].PackID == packID {
 			packs[i].Title = title
+			packs[i].PackType = packType
 			saveStickerPacks(userID, packs)
 			return
 		}
+		if packs[i].IsDefault {
+			isDefault = false
+		}
 	}
-	packs = append(packs, models.StickerPack{PackID: packID, Title: title, IsDefault: len(packs) == 0})
+	packs = append(packs, models.StickerPack{
+		PackID: packID, Title: title, PackType: packType,
+		PackIndex: len(packs) + 1, IsDefault: isDefault,
+	})
 	saveStickerPacks(userID, packs)
 }
 
@@ -66,6 +73,9 @@ func RemoveStickerPack(userID int64, packID string) {
 	if wasDefault && len(out) > 0 {
 		out[0].IsDefault = true
 	}
+	for i := range out {
+		out[i].PackIndex = i + 1
+	}
 	saveStickerPacks(userID, out)
 }
 
@@ -81,5 +91,5 @@ func SetDefaultStickerPack(userID int64, packID string) {
 
 func saveStickerPacks(userID int64, packs []models.StickerPack) {
 	users := database.NewMongoCollection("users")
-	users.UpdateOne(bson.M{"user_id": userID}, bson.M{"sticker_packs": packs})
+	users.UpdateOne(bson.M{"user_id": userID}, bson.M{"stickers.packs": packs})
 }
