@@ -430,9 +430,7 @@
         },
         "mypacks": {
             "none": "<b>You don't have any tracked sticker packs yet.</b>",
-            "header": "<b>%s's sticker packs:</b>",
-            "row": "%d. %s",
-            "default-mark": "✓"
+            "header": "<b>%s's sticker packs:</b>"
         },
         "switch": {
             "usage": "<b>Choose a pack by index or name.</b>\n\n<b>Usage:</b> <code>/switch [index or name]</code>",
@@ -442,7 +440,8 @@
             "choose": "<b>Choose your default pack:</b>",
             "no-selectable": "<b>No pack with 120 stickers or fewer is available to select.</b>",
             "too-large": "This pack has more than 120 stickers and cannot be selected.",
-            "private-only": "Use this selection in a private chat with the bot."
+            "private-only": "Use this selection in a private chat with the bot.",
+            "not-for-you": "This sticker pack selection button is not for you."
         },
         "delpack": {
             "usage": "<b>Choose a pack by index or name.</b>\n\n<b>Usage:</b> <code>/delpack [index or name]</code>",

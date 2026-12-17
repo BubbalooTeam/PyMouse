@@ -427,9 +427,7 @@
         },
         "mypacks": {
             "none": "<b>Você ainda não tem pacotes de adesivos rastreados.</b>",
-            "header": "<b>Pacotes de adesivos de %s:</b>",
-            "row": "%d. %s",
-            "default-mark": "✓"
+            "header": "<b>Pacotes de adesivos de %s:</b>"
         },
         "switch": {
             "usage": "<b>Escolha um pacote por índice ou nome.</b>\n\n<b>Uso:</b> <code>/switch [índice ou nome]</code>",
@@ -439,7 +437,8 @@
             "choose": "<b>Escolha seu pacote padrão:</b>",
             "no-selectable": "<b>Nenhum pacote com até 120 adesivos disponível para seleção.</b>",
             "too-large": "Esse pacote tem mais de 120 adesivos e não pode ser selecionado.",
-            "private-only": "Use essa seleção no privado com o bot."
+            "private-only": "Use essa seleção no privado com o bot.",
+            "not-for-you": "Esse botão para selecionar o pacote de stickers não é para você."
         },
         "delpack": {
             "usage": "<b>Escolha um pacote por índice ou nome.</b>\n\n<b>Uso:</b> <code>/delpack [índice ou nome]</code>",

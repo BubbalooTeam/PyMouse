@@ -7,6 +7,7 @@ import (
 	"pymouse/pymouse/database/repositories"
 	"pymouse/pymouse/helpers/i18n"
 	"pymouse/pymouse/helpers/utils"
+	"strconv"
 	"strings"
 
 	"github.com/mymmrac/telego"
@@ -419,9 +420,9 @@ func MyPacks(ctx *telegohandler.Context, update telego.Update) error {
 	var lines []string
 	lines = append(lines, fmt.Sprintf(l("stickers.mypacks.header"), html.EscapeString(msg.From.FirstName)))
 	for i, p := range packs {
-		line := fmt.Sprintf(l("stickers.mypacks.row"), i+1, fmt.Sprintf(`<a href="%s">%s</a>`, packURL(p.PackID), html.EscapeString(p.Title)))
+		line := fmt.Sprintf("%d. <a href=\"%s\">%s</a>", i+1, packURL(p.PackID), html.EscapeString(p.Title))
 		if p.IsDefault {
-			line += " " + l("stickers.mypacks.default-mark")
+			line += " ✓"
 		}
 		lines = append(lines, line)
 	}
@@ -457,7 +458,7 @@ func Switch(ctx *telegohandler.Context, update telego.Update) error {
 		for i, pack := range packs {
 			set, err := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: pack.PackID})
 			if err == nil && len(set.Stickers) <= 120 {
-				keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []telego.InlineKeyboardButton{{Text: pack.Title, CallbackData: fmt.Sprintf("StickerSwitch|%d", i+1)}})
+				keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []telego.InlineKeyboardButton{{Text: pack.Title, CallbackData: fmt.Sprintf("StickerSwitch|%d|%d", msg.From.ID, i+1)}})
 			}
 		}
 		if len(keyboard.InlineKeyboard) == 0 {
@@ -513,7 +514,16 @@ func SwitchCallback(ctx *telegohandler.Context, update telego.Update) error {
 		return answer(l("stickers.switch.private-only"), true)
 	}
 	var index int
-	if _, err := fmt.Sscanf(cb.Data, "StickerSwitch|%d", &index); err != nil {
+	parts := strings.Split(cb.Data, "|")
+	if len(parts) != 3 {
+		return answer(l("stickers.switch.not-found"), true)
+	}
+	ownerID, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || cb.From.ID != ownerID {
+		return answer(l("stickers.switch.not-for-you"), true)
+	}
+	index, err = strconv.Atoi(parts[2])
+	if err != nil {
 		return answer(l("stickers.switch.not-found"), true)
 	}
 	packs := validUserPacks(ctx, bot, cb.From.ID)
