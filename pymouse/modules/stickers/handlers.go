@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"html"
 	"os"
+	"pymouse/pymouse/database/models"
 	"pymouse/pymouse/database/repositories"
 	"pymouse/pymouse/helpers/i18n"
 	"pymouse/pymouse/helpers/utils"
 	"strconv"
 	"strings"
 
+	"github.com/google/uuid"
 	"github.com/mymmrac/telego"
 	"github.com/mymmrac/telego/telegohandler"
 	"github.com/mymmrac/telego/telegoutil"
@@ -47,6 +49,14 @@ func Steal(ctx *telegohandler.Context, update telego.Update) error {
 
 	userID := msg.From.ID
 	title, emoji := parseStealArgs(utils.GetArgs(update))
+	if index, err := strconv.Atoi(title); err == nil && index > 0 {
+		if packs := validUserPacks(ctx, bot, userID); index <= len(packs) {
+			title = packs[index-1].Title
+		} else {
+			_, sendErr := bot.SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(msg.Chat.ID), Text: fmt.Sprintf(l("stickers.switch.not-found"), html.EscapeString(title)), ParseMode: "HTML", ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID}})
+			return sendErr
+		}
+	}
 	if title == "" {
 		if def := repositories.GetDefaultStickerPack(userID); def != nil {
 			title = def.Title
@@ -145,6 +155,14 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 		})
 		return err
 	}
+	if index, parseErr := strconv.Atoi(title); parseErr == nil {
+		packs := validUserPacks(ctx, bot, msg.From.ID)
+		if index < 1 || index > len(packs) {
+			_, err := bot.SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(msg.Chat.ID), Text: fmt.Sprintf(l("stickers.stealpack.not-found"), html.EscapeString(title)), ParseMode: "HTML", ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID}})
+			return err
+		}
+		title = packs[index-1].Title
+	}
 
 	userID := msg.From.ID
 	status, _ := bot.SendMessage(ctx, &telego.SendMessageParams{
@@ -179,6 +197,29 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 		return nil
 	}
 	packID := buildPackID(userID, title, botUser.Username)
+	if existing, getErr := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: packID}); getErr == nil && len(sourceSet.Stickers) > 120-len(existing.Stickers) {
+		token := uuid.NewString()[:8]
+		var available []models.StickerPack
+		for _, pack := range repositories.GetStickerPacks(userID) {
+			if pack.PackID == packID {
+				continue
+			}
+			set, err := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: pack.PackID})
+			if err == nil && len(set.Stickers)+len(sourceSet.Stickers) <= 120 {
+				available = append(available, pack)
+			}
+		}
+		storeStealPackChoice(token, stealPackChoice{userID: userID, chatID: msg.Chat.ID, messageID: status.MessageID, packID: packID, title: title, botUsername: botUser.Username, stickers: sourceSet.Stickers, remaining: 120 - len(existing.Stickers), packs: available})
+		keyboard := &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
+			{{Text: l("stickers.stealpack.split"), CallbackData: fmt.Sprintf("StickerPackChoice|%d|%s|split", userID, token)}},
+			{{Text: l("stickers.stealpack.new-pack"), CallbackData: fmt.Sprintf("StickerPackChoice|%d|%s|new", userID, token)}},
+		}}
+		if len(available) > 0 {
+			keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []telego.InlineKeyboardButton{{Text: l("stickers.stealpack.use-existing"), CallbackData: fmt.Sprintf("StickerPackChoice|%d|%s|packs", userID, token)}})
+		}
+		_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID, Text: l("stickers.stealpack.capacity-choice"), ParseMode: "HTML", ReplyMarkup: keyboard})
+		return nil
+	}
 
 	total := len(sourceSet.Stickers)
 	added, skipped := 0, 0
@@ -434,6 +475,164 @@ func MyPacks(ctx *telegohandler.Context, update telego.Update) error {
 	return err
 }
 
+func copyStickerBatch(ctx *telegohandler.Context, bot *telego.Bot, userID int64, packID, title string, stickers []telego.Sticker) (int, int, error) {
+	added, skipped := 0, 0
+	for _, source := range stickers {
+		emoji := source.Emoji
+		if emoji == "" {
+			emoji = defaultEmoji
+		}
+		input := telego.InputSticker{Sticker: telego.InputFile{FileID: source.FileID}, Format: stickerFormat(source), EmojiList: []string{emoji}}
+		var err error
+		if added+skipped == 0 {
+			_, err = addOrCreatePack(ctx, bot, userID, packID, title, input)
+		} else {
+			err = retryAfterFloodControl(ctx, func() error {
+				return bot.AddStickerToSet(ctx, &telego.AddStickerToSetParams{UserID: userID, Name: packID, Sticker: input})
+			})
+		}
+		if err != nil {
+			if isPackFullError(err) {
+				return added, skipped, nil
+			}
+			if added+skipped == 0 {
+				return 0, 0, err
+			}
+			skipped++
+		} else {
+			added++
+		}
+	}
+	return added, skipped, nil
+}
+
+// StealPackChoiceCallback applies the requested overflow strategy for /stealpack.
+func StealPackChoiceCallback(ctx *telegohandler.Context, update telego.Update) error {
+	cb := update.CallbackQuery
+	bot := ctx.Bot()
+	chat := cb.Message.GetChat()
+	l := i18n.Locale(chat)
+	answer := func(text string, alert bool) error {
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: text, ShowAlert: alert})
+	}
+	parts := strings.Split(cb.Data, "|")
+	if len(parts) < 4 || len(parts) > 5 {
+		return answer(l("stickers.switch.not-found"), true)
+	}
+	ownerID, err := strconv.ParseInt(parts[1], 10, 64)
+	if err != nil || cb.From.ID != ownerID {
+		return answer(l("stickers.switch.not-for-you"), true)
+	}
+	if chat.Type != telego.ChatTypePrivate {
+		return answer(l("stickers.switch.private-only"), true)
+	}
+	if parts[0] == "StickerPackUse" && len(parts) == 4 {
+		choice, found := getStealPackChoice(parts[2])
+		if !found || choice.userID != cb.From.ID || choice.chatID != chat.ID {
+			return answer(l("stickers.stealpack.choice-expired"), true)
+		}
+		index, err := strconv.Atoi(parts[3])
+		if err != nil || index < 1 || index > len(choice.packs) {
+			return answer(l("stickers.switch.not-found"), true)
+		}
+		choice, found = takeStealPackChoice(parts[2])
+		if !found {
+			return answer(l("stickers.stealpack.choice-expired"), true)
+		}
+		selected := choice.packs[index-1]
+		set, err := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: selected.PackID})
+		if err != nil || len(set.Stickers)+len(choice.stickers) > 120 {
+			return answer(l("stickers.stealpack.pack-no-longer-fits"), true)
+		}
+		if err := answer("", false); err != nil {
+			return err
+		}
+		added, skipped, err := copyStickerBatch(ctx, bot, choice.userID, selected.PackID, selected.Title, choice.stickers)
+		if err != nil {
+			return err
+		}
+		text := fmt.Sprintf(l("stickers.stealpack.existing-done"), added)
+		if skipped > 0 {
+			text = fmt.Sprintf(l("stickers.stealpack.partial"), added, len(choice.stickers), skipped)
+		}
+		_, err = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: choice.messageID, Text: text, ParseMode: "HTML", ReplyMarkup: packKeyboard(l, selected.PackID)})
+		return err
+	}
+	if parts[3] == "packs" {
+		choice, found := getStealPackChoice(parts[2])
+		if !found || choice.userID != cb.From.ID || choice.chatID != chat.ID {
+			return answer(l("stickers.stealpack.choice-expired"), true)
+		}
+		keyboard := &telego.InlineKeyboardMarkup{}
+		for i, pack := range choice.packs {
+			keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []telego.InlineKeyboardButton{{Text: fmt.Sprintf("%d. %s", i+1, pack.Title), CallbackData: fmt.Sprintf("StickerPackUse|%d|%s|%d", cb.From.ID, parts[2], i+1)}})
+		}
+		if len(keyboard.InlineKeyboard) == 0 {
+			return answer(l("stickers.stealpack.choice-expired"), true)
+		}
+		_, err := bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: cb.Message.GetMessageID(), Text: l("stickers.stealpack.choose-pack"), ParseMode: "HTML", ReplyMarkup: keyboard})
+		if err != nil {
+			return err
+		}
+		return answer("", false)
+	}
+	if len(parts) != 4 {
+		return answer(l("stickers.switch.not-found"), true)
+	}
+	choice, found := takeStealPackChoice(parts[2])
+	if !found || choice.userID != cb.From.ID || choice.chatID != chat.ID {
+		return answer(l("stickers.stealpack.choice-expired"), true)
+	}
+	if parts[3] != "split" && parts[3] != "new" {
+		return answer(l("stickers.switch.not-found"), true)
+	}
+	if err := answer("", false); err != nil {
+		return err
+	}
+	targetID, targetTitle := choice.packID, choice.title
+	toCopy := choice.stickers
+	if parts[3] == "split" {
+		firstCount := choice.remaining
+		if firstCount > len(toCopy) {
+			firstCount = len(toCopy)
+		}
+		firstAdded, firstSkipped, err := copyStickerBatch(ctx, bot, choice.userID, targetID, targetTitle, toCopy[:firstCount])
+		if err != nil {
+			return err
+		}
+		secondTitle := normalizePackTitle(targetTitle + " (2)")
+		secondID := buildPackID(choice.userID, secondTitle, choice.botUsername)
+		secondAdded, secondSkipped, err := copyStickerBatch(ctx, bot, choice.userID, secondID, secondTitle, toCopy[firstCount:])
+		if err != nil {
+			return err
+		}
+		repositories.UpsertStickerPack(choice.userID, targetID, targetTitle)
+		if secondAdded > 0 {
+			repositories.UpsertStickerPack(choice.userID, secondID, secondTitle)
+		}
+		text := fmt.Sprintf(l("stickers.stealpack.split-done"), firstAdded, secondAdded, firstSkipped+secondSkipped)
+		_, err = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: choice.messageID, Text: text, ParseMode: "HTML", ReplyMarkup: packKeyboard(l, secondID)})
+		return err
+	}
+	title := normalizePackTitle(choice.title + " (2)")
+	packID := buildPackID(choice.userID, title, choice.botUsername)
+	added, skipped, err := copyStickerBatch(ctx, bot, choice.userID, packID, title, toCopy)
+	if err != nil {
+		return err
+	}
+	if added == 0 {
+		_, err = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: choice.messageID, Text: l("stickers.stealpack.none-added"), ParseMode: "HTML"})
+		return err
+	}
+	repositories.UpsertStickerPack(choice.userID, packID, title)
+	text := l("stickers.stealpack.done")
+	if skipped > 0 {
+		text = fmt.Sprintf(l("stickers.stealpack.partial"), added, len(toCopy), skipped)
+	}
+	_, err = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: choice.messageID, Text: text, ParseMode: "HTML", ReplyMarkup: packKeyboard(l, packID)})
+	return err
+}
+
 // Switch sets the caller's default pack by index or name: /switch [index|name].
 func Switch(ctx *telegohandler.Context, update telego.Update) error {
 	bot := ctx.Bot()
@@ -458,7 +657,11 @@ func Switch(ctx *telegohandler.Context, update telego.Update) error {
 		for i, pack := range packs {
 			set, err := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: pack.PackID})
 			if err == nil && len(set.Stickers) <= 120 {
-				keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []telego.InlineKeyboardButton{{Text: pack.Title, CallbackData: fmt.Sprintf("StickerSwitch|%d|%d", msg.From.ID, i+1)}})
+				mark := "[ ]"
+				if pack.IsDefault {
+					mark = "[✔]"
+				}
+				keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []telego.InlineKeyboardButton{{Text: fmt.Sprintf("%s - (%d. %s)", mark, i+1, pack.Title), CallbackData: fmt.Sprintf("StickerSwitch|%d|%d", msg.From.ID, i+1)}})
 			}
 		}
 		if len(keyboard.InlineKeyboard) == 0 {

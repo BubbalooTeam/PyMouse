@@ -172,7 +172,7 @@
                 "upload": "The Upload module allows you to upload files to the chat using a direct URL. With a simple command, you can request the upload of any file available online, and the bot will take care of the download and upload process, sending the file directly to you in the chat.\n\n<b>Main commands:</b>\n- /upload [direct file URL]: Downloads the file from the provided URL and uploads it to the chat as a document."
             },
             "stickers": {
-                "stickers": "The Stickers module lets you copy stickers (and photos) into your own sticker packs. Reply to a sticker or photo with /steal to add it to a pack; reply to a sticker from any set with /stealpack to copy the whole set.\n\n<b>Main commands:</b>\n- /steal | /kang [pack name] [emoji]: Adds the replied sticker or photo to one of your packs (your default one if no name is given).\n- /stealpack | /kangpack [pack name]: Copies every sticker from the replied sticker's set into one of your packs.\n- /getsticker: Sends the replied sticker back as a plain file, with its emoji, file ID and source pack.\n- /delsticker: Removes the replied sticker from one of your tracked packs.\n- /mypacks: Lists your tracked sticker packs.\n- /switch [index or name]: Sets your default pack.\n- /delpack [index or name]: Deletes one of your tracked packs entirely."
+                "stickers": "The Stickers module lets you copy stickers, photos, videos and GIFs into your own sticker packs. Reply to a sticker or photo with /steal to add it to a pack; reply to a sticker from any set with /stealpack to copy the whole set.\n\n<b>Main commands:</b>\n- /steal | /kang [pack name or index] [emoji]: Adds the replied sticker or photo to one of your packs (your default one if no name or index is given).\n- /stealpack | /kangpack [pack name]: Copies every sticker from the replied sticker's set into one of your packs.\n- /getsticker: Sends the replied sticker back as a plain file, with its emoji, file ID and source pack.\n- /delsticker: Removes the replied sticker from one of your tracked packs.\n- /mypacks: Lists your tracked sticker packs.\n- /switch [index or name]: Sets your default pack.\n- /delpack [index or name]: Deletes one of your tracked packs entirely."
             }
         },
         "titles": {
@@ -406,14 +406,24 @@
             "success": "<b>Sticker stolen successfully!</b>\n<b>Emoji:</b> %s\n\n<i>Click the button below to access the pack.</i>"
         },
         "stealpack": {
-            "usage": "<b>Reply to a sticker from the source pack, and give it a pack name.</b>\n\n<b>Usage:</b> <code>/stealpack [pack name]</code>",
+            "usage": "<b>Reply to a sticker from the source pack, and give the destination pack name or index.</b>\n\n<b>Usage:</b> <code>/stealpack [pack name or index]</code>",
+            "not-found": "<b>Could not find a pack with this index:</b> <code>%s</code>",
             "working": "<b>Stealing sticker pack...</b>",
             "progress": "<b>Stealing sticker pack...</b> <code>%d/%d</code>",
             "source-gone": "<b>The source sticker pack no longer exists.</b>",
             "none-added": "<b>Could not add any sticker from that pack.</b>",
             "full": "<b>Target pack got full after %d sticker(s).</b>",
             "partial": "<b>Added %d/%d sticker(s).</b> Skipped: <code>%d</code>",
-            "done": "<b>Sticker pack copied successfully.</b>\n\n<i>Click the button below to access the pack.</i>"
+            "done": "<b>Sticker pack copied successfully.</b>\n\n<i>Click the button below to access the pack.</i>",
+            "capacity-choice": "<b>The current pack cannot fit all these stickers. How would you like to continue?</b>",
+            "split": "Split into 2 packs",
+            "new-pack": "Create a new pack",
+            "choice-expired": "This choice expired. Run /stealpack again.",
+            "split-done": "<b>Sticker packs split.</b> First: %d sticker(s). Second: %d sticker(s). Skipped: %d.",
+            "use-existing": "Use another existing pack",
+            "choose-pack": "<b>Choose a pack that can fit all the stickers:</b>",
+            "pack-no-longer-fits": "That pack no longer has enough space for all the stickers.",
+            "existing-done": "<b>Added %d sticker(s) to the selected pack.</b>"
         },
         "getsticker": {
             "usage": "<b>Reply to a sticker first.</b>\n\n<b>Usage:</b> <code>/getsticker</code>",

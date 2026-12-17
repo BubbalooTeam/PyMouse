@@ -1,15 +1,11 @@
-// Package stickers lets a user copy stickers (and photos) into personal
+// Package stickers lets a user copy stickers, photos, videos and GIFs into personal
 // sticker packs tracked by the bot, modeled after PyKorone's stickers module
 // (github.com/HitaloM/PyKorone) for usability, but kept to PyMouse's usual
 // plain-text command style: no inline keyboards or special messages, and
 // pack bookkeeping lives on the "users" collection (models.StickerPack)
 // instead of a dedicated table.
 //
-// Scope is deliberately narrow for a "simple/fast" command: only stickers
-// (any format, copied by file ID with no re-encoding) and photos (resized
-// and converted to a static PNG) can be stolen. Video/animation/document
-// replies are not supported, since turning arbitrary video into a compliant
-// video sticker needs an ffmpeg pipeline this module intentionally skips.
+// Existing stickers are copied by file ID; photos and short videos/GIFs are converted.
 package stickers
 
 import (
@@ -27,6 +23,7 @@ import (
 	"pymouse/pymouse/database/repositories"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/disintegration/imaging"
@@ -40,6 +37,43 @@ const (
 	defaultEmoji   = "🤔"
 	maxStickerSide = 512
 )
+
+type stealPackChoice struct {
+	userID                     int64
+	chatID                     int64
+	messageID                  int
+	packID, title, botUsername string
+	stickers                   []telego.Sticker
+	remaining                  int
+	packs                      []models.StickerPack
+}
+
+var stealPackChoices = struct {
+	sync.Mutex
+	items map[string]stealPackChoice
+}{items: make(map[string]stealPackChoice)}
+
+func storeStealPackChoice(key string, choice stealPackChoice) {
+	stealPackChoices.Lock()
+	stealPackChoices.items[key] = choice
+	stealPackChoices.Unlock()
+	time.AfterFunc(10*time.Minute, func() { stealPackChoices.Lock(); delete(stealPackChoices.items, key); stealPackChoices.Unlock() })
+}
+
+func takeStealPackChoice(key string) (stealPackChoice, bool) {
+	stealPackChoices.Lock()
+	defer stealPackChoices.Unlock()
+	choice, ok := stealPackChoices.items[key]
+	delete(stealPackChoices.items, key)
+	return choice, ok
+}
+
+func getStealPackChoice(key string) (stealPackChoice, bool) {
+	stealPackChoices.Lock()
+	defer stealPackChoices.Unlock()
+	choice, ok := stealPackChoices.items[key]
+	return choice, ok
+}
 
 // downloadDir is the local scratch directory for sticker media, cleaned up
 // right after each command.

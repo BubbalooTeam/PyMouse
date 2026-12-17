@@ -22,5 +22,8 @@ func LoadModule(bS *client.BotStruct) {
 	bS.Handler.Handle(MyPacks, th.And(telegram.Command("mypacks", bS.Client.Username()), telegram.DisableAbleHandle("stickers", "mypacks")))
 	bS.Handler.Handle(Switch, th.And(telegram.Command("switch", bS.Client.Username()), telegram.DisableAbleHandle("stickers", "switch")))
 	bS.Handler.Handle(SwitchCallback, th.CallbackDataMatches(regexp.MustCompile(`^StickerSwitch\|\d+\|\d+$`)))
+	bS.Handler.Handle(StealPackChoiceCallback, th.CallbackDataMatches(regexp.MustCompile(`^StickerPackChoice\|\d+\|[a-f0-9]+\|(split|new)$`)))
+	bS.Handler.Handle(StealPackChoiceCallback, th.CallbackDataMatches(regexp.MustCompile(`^StickerPackChoice\|\d+\|[a-f0-9]+\|packs$`)))
+	bS.Handler.Handle(StealPackChoiceCallback, th.CallbackDataMatches(regexp.MustCompile(`^StickerPackUse\|\d+\|[a-f0-9]+\|\d+$`)))
 	bS.Handler.Handle(DelPack, th.And(telegram.Command("delpack", bS.Client.Username()), telegram.DisableAbleHandle("stickers", "delpack")))
 }

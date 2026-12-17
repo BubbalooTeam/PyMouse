@@ -172,7 +172,7 @@
                 "upload": "O módulo Upload permite que você envie arquivos para o chat usando uma URL direta. Com um simples comando, você pode solicitar o upload de qualquer arquivo disponível online, e o bot cuidará do processo de download e envio do arquivo para você diretamente no chat.\n\n<b>Comandos principais:</b>\n- /upload [URL direta do arquivo]: Baixa o arquivo da URL fornecida e o envia para o chat em formato de documento."
             },
             "stickers": {
-                "stickers": "O módulo Stickers permite copiar adesivos (e fotos) para seus próprios pacotes. Responda a um adesivo ou foto com /steal para adicioná-lo a um pacote; responda a um adesivo de qualquer pacote com /stealpack para copiar o pacote inteiro.\n\n<b>Comandos principais:</b>\n- /steal | /kang [nome do pacote] [emoji]: Adiciona o adesivo ou foto respondido a um dos seus pacotes (o padrão, se nenhum nome for informado).\n- /stealpack | /kangpack [nome do pacote]: Copia todos os adesivos do pacote do adesivo respondido para um dos seus pacotes.\n- /getsticker: Envia o adesivo respondido como arquivo, com seu emoji, ID e pacote de origem.\n- /delsticker: Remove o adesivo respondido de um dos seus pacotes rastreados.\n- /mypacks: Lista seus pacotes de adesivos rastreados.\n- /switch [índice ou nome]: Define seu pacote padrão.\n- /delpack [índice ou nome]: Apaga um dos seus pacotes rastreados por completo."
+                "stickers": "O módulo Stickers permite copiar adesivos, fotos, vídeos e GIFs para seus próprios pacotes. Responda a um adesivo ou foto com /steal para adicioná-lo a um pacote; responda a um adesivo de qualquer pacote com /stealpack para copiar o pacote inteiro.\n\n<b>Comandos principais:</b>\n- /steal | /kang [nome ou índice do pacote] [emoji]: Adiciona o adesivo ou foto respondido a um dos seus pacotes (o padrão, se nenhum nome ou índice for informado).\n- /stealpack | /kangpack [nome do pacote]: Copia todos os adesivos do pacote do adesivo respondido para um dos seus pacotes.\n- /getsticker: Envia o adesivo respondido como arquivo, com seu emoji, ID e pacote de origem.\n- /delsticker: Remove o adesivo respondido de um dos seus pacotes rastreados.\n- /mypacks: Lista seus pacotes de adesivos rastreados.\n- /switch [índice ou nome]: Define seu pacote padrão.\n- /delpack [índice ou nome]: Apaga um dos seus pacotes rastreados por completo."
             }
         },
         "titles": {
@@ -403,14 +403,24 @@
             "success": "<b>Adesivo roubado com sucesso!</b>\n<b>Emoji:</b> %s\n\n<i>O pacote pode ser acessado clicando no botão abaixo.</i>"
         },
         "stealpack": {
-            "usage": "<b>Responda a um adesivo do pacote de origem e informe um nome de pacote.</b>\n\n<b>Uso:</b> <code>/stealpack [nome do pacote]</code>",
+            "usage": "<b>Responda a um adesivo do pacote de origem e informe o nome ou índice do pacote de destino.</b>\n\n<b>Uso:</b> <code>/stealpack [nome ou índice do pacote]</code>",
+            "not-found": "<b>Não encontrei um pacote com esse índice:</b> <code>%s</code>",
             "working": "<b>Roubando pacote de adesivos...</b>",
             "progress": "<b>Roubando pacote de adesivos...</b> <code>%d/%d</code>",
             "source-gone": "<b>O pacote de adesivos de origem não existe mais.</b>",
             "none-added": "<b>Não foi possível adicionar nenhum adesivo desse pacote.</b>",
             "full": "<b>O pacote de destino ficou cheio após %d adesivo(s).</b>",
             "partial": "<b>Adicionado(s) %d/%d adesivo(s).</b> Ignorado(s): <code>%d</code>",
-            "done": "<b>Pacote de adesivos copiado com sucesso.</b>\n\n<i>O pacote pode ser acessado clicando no botão abaixo.</i>"
+            "done": "<b>Pacote de adesivos copiado com sucesso.</b>\n\n<i>O pacote pode ser acessado clicando no botão abaixo.</i>",
+            "capacity-choice": "<b>O pacote atual não comporta todos esses adesivos. Como deseja continuar?</b>",
+            "split": "Dividir em 2 pacotes",
+            "new-pack": "Criar um pacote novo",
+            "choice-expired": "Essa escolha expirou. Execute /stealpack novamente.",
+            "split-done": "<b>Pacotes divididos.</b> Primeiro: %d adesivo(s). Segundo: %d adesivo(s). Ignorados: %d.",
+            "use-existing": "Usar outro pacote existente",
+            "choose-pack": "<b>Escolha o pacote que comporta todos os adesivos:</b>",
+            "pack-no-longer-fits": "Esse pacote não tem mais espaço para todos os adesivos.",
+            "existing-done": "<b>Adicionados %d adesivo(s) ao pacote escolhido.</b>"
         },
         "getsticker": {
             "usage": "<b>Responda a um adesivo primeiro.</b>\n\n<b>Uso:</b> <code>/getsticker</code>",
