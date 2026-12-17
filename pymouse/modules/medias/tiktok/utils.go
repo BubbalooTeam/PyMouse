@@ -45,6 +45,7 @@ type MediaFile struct {
 
 type Download struct {
 	Directory   string
+	SourceURL   string
 	Description string
 	Caption     string
 	Files       []MediaFile
@@ -96,7 +97,7 @@ func DownloadPost(ctx context.Context, url string) (*Download, error) {
 		return nil, err
 	}
 	sort.Strings(paths)
-	download := &Download{Directory: postDir, Files: make([]MediaFile, 0, len(paths))}
+	download := &Download{Directory: postDir, SourceURL: url, Files: make([]MediaFile, 0, len(paths))}
 	var photos []string
 	var audio string
 	for _, path := range paths {

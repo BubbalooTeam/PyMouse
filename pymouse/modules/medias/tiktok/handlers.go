@@ -2,6 +2,7 @@ package tiktok
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"strings"
 
@@ -59,6 +60,9 @@ func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
 		return err
 	}
 	defer os.RemoveAll(download.Directory)
+	openButton := &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{{{
+		Text: fmt.Sprintf(l("buttons.open-in"), "TikTok"), URL: download.SourceURL,
+	}}}}
 
 	for start := 0; start < len(download.Files); {
 		end := start + mediaGroupLimit
@@ -81,6 +85,7 @@ func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
 					Photo:           telego.InputFile{File: file},
 					Caption:         caption,
 					ParseMode:       "HTML",
+					ReplyMarkup:     openButton,
 					ReplyParameters: &telego.ReplyParameters{MessageID: update.Message.MessageID},
 				})
 			} else {
@@ -89,6 +94,7 @@ func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
 					Video:           telego.InputFile{File: file},
 					Caption:         caption,
 					ParseMode:       "HTML",
+					ReplyMarkup:     openButton,
 					ReplyParameters: &telego.ReplyParameters{MessageID: update.Message.MessageID},
 				})
 			}
@@ -122,7 +128,7 @@ func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
 		if start == 0 {
 			reply = &telego.ReplyParameters{MessageID: update.Message.MessageID}
 		}
-		_, err = bot.SendMediaGroup(ctx, &telego.SendMediaGroupParams{
+		sent, sendErr := bot.SendMediaGroup(ctx, &telego.SendMediaGroupParams{
 			ChatID:          telegoutil.ID(update.Message.Chat.ID),
 			Media:           media,
 			ReplyParameters: reply,
@@ -130,11 +136,16 @@ func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
 		for _, entry := range media {
 			closeMediaFile(entry)
 		}
-		if err != nil {
-			if autoDownload && telegram.IsChatSendPermissionError(err) {
+		if sendErr != nil {
+			if autoDownload && telegram.IsChatSendPermissionError(sendErr) {
 				disableAutoDownload(update.Message.Chat.ID)
 			}
-			return err
+			return sendErr
+		}
+		if start == 0 && len(sent) > 0 {
+			_, _ = bot.EditMessageReplyMarkup(ctx, &telego.EditMessageReplyMarkupParams{
+				ChatID: telegoutil.ID(update.Message.Chat.ID), MessageID: sent[0].MessageID, ReplyMarkup: openButton,
+			})
 		}
 		start = end
 	}

@@ -496,17 +496,34 @@ func DelSticker(ctx *telegohandler.Context, update telego.Update) error {
 		return nil
 	}
 	sticker := msg.ReplyToMessage.Sticker
-
-	packs := repositories.GetStickerPacks(msg.From.ID)
-	var owned *string
-	for _, p := range packs {
-		if p.PackID == sticker.SetName {
-			title := p.Title
-			owned = &title
-			break
+	packs := validUserPacks(ctx, bot, msg.From.ID)
+	var selected *models.StickerPack
+	target := strings.TrimSpace(utils.GetArgs(update))
+	if target != "" {
+		selected = resolvePackTarget(packs, target)
+		if selected == nil {
+			bot.SendMessage(ctx, &telego.SendMessageParams{
+				ChatID: telegoutil.ID(msg.Chat.ID), Text: fmt.Sprintf(l("stickers.delsticker.not-found"), html.EscapeString(target)), ParseMode: "HTML",
+				ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
+			})
+			return nil
+		}
+		if selected.PackID != sticker.SetName {
+			bot.SendMessage(ctx, &telego.SendMessageParams{
+				ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.delsticker.pack-mismatch"), ParseMode: "HTML",
+				ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
+			})
+			return nil
+		}
+	} else {
+		for i := range packs {
+			if packs[i].PackID == sticker.SetName {
+				selected = &packs[i]
+				break
+			}
 		}
 	}
-	if owned == nil {
+	if selected == nil {
 		bot.SendMessage(ctx, &telego.SendMessageParams{
 			ChatID:          telegoutil.ID(msg.Chat.ID),
 			Text:            l("stickers.delsticker.not-tracked"),
@@ -527,7 +544,7 @@ func DelSticker(ctx *telegohandler.Context, update telego.Update) error {
 	}
 	bot.SendMessage(ctx, &telego.SendMessageParams{
 		ChatID:          telegoutil.ID(msg.Chat.ID),
-		Text:            fmt.Sprintf(l("stickers.delsticker.done"), html.EscapeString(*owned)),
+		Text:            fmt.Sprintf(l("stickers.delsticker.done"), html.EscapeString(selected.Title)),
 		ParseMode:       "HTML",
 		ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 	})
