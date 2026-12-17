@@ -31,20 +31,24 @@ func Steal(ctx *telegohandler.Context, update telego.Update) error {
 	l := i18n.Locale(msg.Chat)
 
 	if msg.From == nil {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.errors.no-user"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.errors.no-user"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 
 	media, ok := extractReplyMedia(msg.ReplyToMessage)
 	if !ok {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.steal.usage"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.steal.usage"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 
 	userID := msg.From.ID
@@ -53,8 +57,15 @@ func Steal(ctx *telegohandler.Context, update telego.Update) error {
 		if packs := validUserPacks(ctx, bot, userID); index <= len(packs) {
 			title = packs[index-1].Title
 		} else {
-			_, sendErr := bot.SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(msg.Chat.ID), Text: fmt.Sprintf(l("stickers.switch.not-found"), html.EscapeString(title)), ParseMode: "HTML", ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID}})
-			return sendErr
+			bot.SendMessage(ctx, &telego.SendMessageParams{
+				ChatID:    telegoutil.ID(msg.Chat.ID),
+				Text:      fmt.Sprintf(l("stickers.switch.not-found"), html.EscapeString(title)),
+				ParseMode: "HTML",
+				ReplyParameters: &telego.ReplyParameters{
+					MessageID: msg.MessageID,
+				},
+			})
+			return nil
 		}
 	}
 	if title == "" {
@@ -81,25 +92,31 @@ func Steal(ctx *telegohandler.Context, update telego.Update) error {
 
 	botUser, err := bot.GetMe(ctx)
 	if err != nil {
-		_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-			Text: l("stickers.errors.generic"), ParseMode: "HTML",
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:    telegoutil.ID(msg.Chat.ID),
+			MessageID: status.MessageID,
+			Text:      l("stickers.errors.generic"),
+			ParseMode: "HTML",
 		})
 		return nil
 	}
 	packID := buildPackID(userID, title, botUser.Username)
 	if media.format == "video" {
-		_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-			Text: l("stickers.steal.converting"), ParseMode: "HTML",
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:    telegoutil.ID(msg.Chat.ID),
+			MessageID: status.MessageID,
+			Text:      l("stickers.steal.converting"),
+			ParseMode: "HTML",
 		})
 	}
 
 	input, cleanup, err := buildInputSticker(ctx, bot, media, emoji)
 	if err != nil {
-		_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-			Text: html.EscapeString(err.Error()), ParseMode: "HTML",
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:    telegoutil.ID(msg.Chat.ID),
+			MessageID: status.MessageID,
+			Text:      html.EscapeString(err.Error()),
+			ParseMode: "HTML",
 		})
 		return nil
 	}
@@ -107,18 +124,23 @@ func Steal(ctx *telegohandler.Context, update telego.Update) error {
 
 	_, err = addOrCreatePack(ctx, bot, userID, packID, title, input)
 	if err != nil {
-		_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-			Text: mapStickerError(l, err), ParseMode: "HTML",
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:    telegoutil.ID(msg.Chat.ID),
+			MessageID: status.MessageID,
+			Text:      mapStickerError(l, err),
+			ParseMode: "HTML",
 		})
 		return nil
 	}
 	repositories.UpsertStickerPack(userID, packID, title)
 
 	text := fmt.Sprintf(l("stickers.steal.success"), html.EscapeString(emoji))
-	_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-		ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-		Text: text, ParseMode: "HTML", ReplyMarkup: packKeyboard(l, packID),
+	bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+		ChatID:      telegoutil.ID(msg.Chat.ID),
+		MessageID:   status.MessageID,
+		Text:        text,
+		ParseMode:   "HTML",
+		ReplyMarkup: packKeyboard(l, packID),
 	})
 	return nil
 }
@@ -131,35 +153,48 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 	l := i18n.Locale(msg.Chat)
 
 	if msg.From == nil {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.errors.no-user"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.errors.no-user"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 
 	repliedMsg := msg.ReplyToMessage
 	if repliedMsg == nil || repliedMsg.Sticker == nil || repliedMsg.Sticker.SetName == "" {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.stealpack.usage"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.stealpack.usage"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 
 	title := normalizePackTitle(utils.GetArgs(update))
 	if title == "" {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.stealpack.usage"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.stealpack.usage"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 	if index, parseErr := strconv.Atoi(title); parseErr == nil {
 		packs := validUserPacks(ctx, bot, msg.From.ID)
 		if index < 1 || index > len(packs) {
-			_, err := bot.SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(msg.Chat.ID), Text: fmt.Sprintf(l("stickers.stealpack.not-found"), html.EscapeString(title)), ParseMode: "HTML", ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID}})
-			return err
+			bot.SendMessage(ctx, &telego.SendMessageParams{
+				ChatID:    telegoutil.ID(msg.Chat.ID),
+				Text:      fmt.Sprintf(l("stickers.stealpack.not-found"), html.EscapeString(title)),
+				ParseMode: "HTML",
+				ReplyParameters: &telego.ReplyParameters{
+					MessageID: msg.MessageID,
+				},
+			})
+			return nil
 		}
 		title = packs[index-1].Title
 	}
@@ -175,29 +210,36 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 	sourceSet, err := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: repliedMsg.Sticker.SetName})
 	if err != nil {
 		if isUnknownPackError(err) {
-			_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-				ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-				Text: l("stickers.stealpack.source-gone"), ParseMode: "HTML",
+			bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+				ChatID:    telegoutil.ID(msg.Chat.ID),
+				MessageID: status.MessageID,
+				Text:      l("stickers.stealpack.source-gone"),
+				ParseMode: "HTML",
 			})
 			return nil
 		}
-		_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-			Text: mapStickerError(l, err), ParseMode: "HTML",
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:    telegoutil.ID(msg.Chat.ID),
+			MessageID: status.MessageID,
+			Text:      mapStickerError(l, err),
+			ParseMode: "HTML",
 		})
 		return nil
 	}
 
 	botUser, err := bot.GetMe(ctx)
 	if err != nil {
-		_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-			Text: l("stickers.errors.generic"), ParseMode: "HTML",
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:    telegoutil.ID(msg.Chat.ID),
+			MessageID: status.MessageID,
+			Text:      l("stickers.errors.generic"),
+			ParseMode: "HTML",
 		})
 		return nil
 	}
 	packID := buildPackID(userID, title, botUser.Username)
-	if existing, getErr := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: packID}); getErr == nil && len(sourceSet.Stickers) > 120-len(existing.Stickers) {
+	existing, getErr := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: packID})
+	if getErr == nil && len(sourceSet.Stickers) > 120-len(existing.Stickers) {
 		token := uuid.NewString()[:8]
 		var available []models.StickerPack
 		for _, pack := range repositories.GetStickerPacks(userID) {
@@ -209,15 +251,42 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 				available = append(available, pack)
 			}
 		}
-		storeStealPackChoice(token, stealPackChoice{userID: userID, chatID: msg.Chat.ID, messageID: status.MessageID, packID: packID, title: title, botUsername: botUser.Username, stickers: sourceSet.Stickers, remaining: 120 - len(existing.Stickers), packs: available})
+		storeStealPackChoice(token, stealPackChoice{
+			userID:      userID,
+			chatID:      msg.Chat.ID,
+			messageID:   status.MessageID,
+			packID:      packID,
+			title:       title,
+			botUsername: botUser.Username,
+			stickers:    sourceSet.Stickers,
+			remaining:   120 - len(existing.Stickers),
+			packs:       available,
+		})
 		keyboard := &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{
-			{{Text: l("stickers.stealpack.split"), CallbackData: fmt.Sprintf("StickerPackChoice|%d|%s|split", userID, token)}},
-			{{Text: l("stickers.stealpack.new-pack"), CallbackData: fmt.Sprintf("StickerPackChoice|%d|%s|new", userID, token)}},
+			{{
+				Text:         l("stickers.stealpack.split"),
+				CallbackData: fmt.Sprintf("StickerPackChoice|%d|%s|split", userID, token),
+			}},
+			{{
+				Text:         l("stickers.stealpack.new-pack"),
+				CallbackData: fmt.Sprintf("StickerPackChoice|%d|%s|new", userID, token),
+			}},
 		}}
 		if len(available) > 0 {
-			keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []telego.InlineKeyboardButton{{Text: l("stickers.stealpack.use-existing"), CallbackData: fmt.Sprintf("StickerPackChoice|%d|%s|packs", userID, token)}})
+			keyboard.InlineKeyboard = append(keyboard.InlineKeyboard,
+				[]telego.InlineKeyboardButton{{
+					Text:         l("stickers.stealpack.use-existing"),
+					CallbackData: fmt.Sprintf("StickerPackChoice|%d|%s|packs", userID, token),
+				}},
+			)
 		}
-		_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID, Text: l("stickers.stealpack.capacity-choice"), ParseMode: "HTML", ReplyMarkup: keyboard})
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:      telegoutil.ID(msg.Chat.ID),
+			MessageID:   status.MessageID,
+			Text:        l("stickers.stealpack.capacity-choice"),
+			ParseMode:   "HTML",
+			ReplyMarkup: keyboard,
+		})
 		return nil
 	}
 
@@ -243,7 +312,11 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 			packReady = opErr == nil
 		} else {
 			opErr = retryAfterFloodControl(ctx, func() error {
-				return bot.AddStickerToSet(ctx, &telego.AddStickerToSetParams{UserID: userID, Name: packID, Sticker: input})
+				return bot.AddStickerToSet(ctx, &telego.AddStickerToSetParams{
+					UserID:  userID,
+					Name:    packID,
+					Sticker: input,
+				})
 			})
 		}
 
@@ -253,9 +326,11 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 		case isPackFullError(opErr):
 			stoppedFull = true
 		case !packReady:
-			_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-				ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-				Text: mapStickerError(l, opErr), ParseMode: "HTML",
+			bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+				ChatID:    telegoutil.ID(msg.Chat.ID),
+				MessageID: status.MessageID,
+				Text:      mapStickerError(l, opErr),
+				ParseMode: "HTML",
 			})
 			return nil
 		default:
@@ -266,17 +341,21 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 		}
 
 		if (i+1)%10 == 0 || i+1 == total {
-			_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-				ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-				Text: fmt.Sprintf(l("stickers.stealpack.progress"), i+1, total), ParseMode: "HTML",
+			bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+				ChatID:    telegoutil.ID(msg.Chat.ID),
+				MessageID: status.MessageID,
+				Text:      fmt.Sprintf(l("stickers.stealpack.progress"), i+1, total),
+				ParseMode: "HTML",
 			})
 		}
 	}
 
 	if !packReady {
-		_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-			Text: l("stickers.stealpack.none-added"), ParseMode: "HTML",
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:    telegoutil.ID(msg.Chat.ID),
+			MessageID: status.MessageID,
+			Text:      l("stickers.stealpack.none-added"),
+			ParseMode: "HTML",
 		})
 		return nil
 	}
@@ -291,9 +370,12 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 	default:
 		text = l("stickers.stealpack.done")
 	}
-	_, _ = bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-		ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,
-		Text: text, ParseMode: "HTML", ReplyMarkup: packKeyboard(l, packID),
+	bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+		ChatID:      telegoutil.ID(msg.Chat.ID),
+		MessageID:   status.MessageID,
+		Text:        text,
+		ParseMode:   "HTML",
+		ReplyMarkup: packKeyboard(l, packID),
 	})
 	return nil
 }
@@ -317,41 +399,49 @@ func GetSticker(ctx *telegohandler.Context, update telego.Update) error {
 	l := i18n.Locale(msg.Chat)
 
 	if msg.ReplyToMessage == nil || msg.ReplyToMessage.Sticker == nil {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.getsticker.usage"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.getsticker.usage"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 	sticker := msg.ReplyToMessage.Sticker
 
 	suffix, ok := stickerSuffix(sticker)
 	if !ok {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.getsticker.animated-unsupported"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.getsticker.animated-unsupported"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 
 	filename := fmt.Sprintf("sticker-%s%s", sticker.FileUniqueID, suffix)
 	path, err := downloadTelegramFile(ctx, bot, sticker.FileID, downloadDir(), filename)
 	if err != nil {
-		_, sendErr := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.errors.fetch-failed"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.errors.fetch-failed"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return sendErr
+		return nil
 	}
 	defer os.Remove(path)
 
 	file, err := os.Open(path)
 	if err != nil {
-		_, sendErr := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.errors.fetch-failed"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.errors.fetch-failed"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return sendErr
+		return nil
 	}
 	defer file.Close()
 
@@ -388,18 +478,22 @@ func DelSticker(ctx *telegohandler.Context, update telego.Update) error {
 	l := i18n.Locale(msg.Chat)
 
 	if msg.From == nil {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.errors.no-user"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.errors.no-user"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 	if msg.ReplyToMessage == nil || msg.ReplyToMessage.Sticker == nil || msg.ReplyToMessage.Sticker.SetName == "" {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.delsticker.usage"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.delsticker.usage"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 	sticker := msg.ReplyToMessage.Sticker
 
@@ -413,25 +507,31 @@ func DelSticker(ctx *telegohandler.Context, update telego.Update) error {
 		}
 	}
 	if owned == nil {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.delsticker.not-tracked"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.delsticker.not-tracked"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 
 	if err := bot.DeleteStickerFromSet(ctx, &telego.DeleteStickerFromSetParams{Sticker: sticker.FileID}); err != nil {
-		_, sendErr := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.delsticker.failed"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.delsticker.failed"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return sendErr
+		return nil
 	}
-	_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-		ChatID: telegoutil.ID(msg.Chat.ID), Text: fmt.Sprintf(l("stickers.delsticker.done"), html.EscapeString(*owned)), ParseMode: "HTML",
+	bot.SendMessage(ctx, &telego.SendMessageParams{
+		ChatID:          telegoutil.ID(msg.Chat.ID),
+		Text:            fmt.Sprintf(l("stickers.delsticker.done"), html.EscapeString(*owned)),
+		ParseMode:       "HTML",
 		ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 	})
-	return err
+	return nil
 }
 
 // MyPacks lists the sticker packs tracked for the caller, pruning any
@@ -442,20 +542,24 @@ func MyPacks(ctx *telegohandler.Context, update telego.Update) error {
 	l := i18n.Locale(msg.Chat)
 
 	if msg.From == nil {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.errors.no-user"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.errors.no-user"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 
 	packs := validUserPacks(ctx, bot, msg.From.ID)
 	if len(packs) == 0 {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.mypacks.none"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.mypacks.none"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 
 	var lines []string
@@ -467,28 +571,43 @@ func MyPacks(ctx *telegohandler.Context, update telego.Update) error {
 		}
 		lines = append(lines, line)
 	}
-	_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-		ChatID: telegoutil.ID(msg.Chat.ID), Text: strings.Join(lines, "\n"),
+	bot.SendMessage(ctx, &telego.SendMessageParams{
+		ChatID:          telegoutil.ID(msg.Chat.ID),
+		Text:            strings.Join(lines, "\n"),
 		ParseMode:       "HTML",
 		ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 	})
-	return err
+	return nil
 }
 
-func copyStickerBatch(ctx *telegohandler.Context, bot *telego.Bot, userID int64, packID, title string, stickers []telego.Sticker) (int, int, error) {
+func copyStickerBatch(
+	ctx *telegohandler.Context,
+	bot *telego.Bot,
+	userID int64,
+	packID, title string,
+	stickers []telego.Sticker,
+) (int, int, error) {
 	added, skipped := 0, 0
 	for _, source := range stickers {
 		emoji := source.Emoji
 		if emoji == "" {
 			emoji = defaultEmoji
 		}
-		input := telego.InputSticker{Sticker: telego.InputFile{FileID: source.FileID}, Format: stickerFormat(source), EmojiList: []string{emoji}}
+		input := telego.InputSticker{
+			Sticker:   telego.InputFile{FileID: source.FileID},
+			Format:    stickerFormat(source),
+			EmojiList: []string{emoji},
+		}
 		var err error
 		if added+skipped == 0 {
 			_, err = addOrCreatePack(ctx, bot, userID, packID, title, input)
 		} else {
 			err = retryAfterFloodControl(ctx, func() error {
-				return bot.AddStickerToSet(ctx, &telego.AddStickerToSetParams{UserID: userID, Name: packID, Sticker: input})
+				return bot.AddStickerToSet(ctx, &telego.AddStickerToSetParams{
+					UserID:  userID,
+					Name:    packID,
+					Sticker: input,
+				})
 			})
 		}
 		if err != nil {
@@ -512,39 +631,68 @@ func StealPackChoiceCallback(ctx *telegohandler.Context, update telego.Update) e
 	bot := ctx.Bot()
 	chat := cb.Message.GetChat()
 	l := i18n.Locale(chat)
-	answer := func(text string, alert bool) error {
-		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: text, ShowAlert: alert})
-	}
 	parts := strings.Split(cb.Data, "|")
 	if len(parts) < 4 || len(parts) > 5 {
-		return answer(l("stickers.switch.not-found"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.switch.not-found"),
+			ShowAlert:       true,
+		})
 	}
 	ownerID, err := strconv.ParseInt(parts[1], 10, 64)
 	if err != nil || cb.From.ID != ownerID {
-		return answer(l("stickers.switch.not-for-you"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.switch.not-for-you"),
+			ShowAlert:       true,
+		})
 	}
 	if chat.Type != telego.ChatTypePrivate {
-		return answer(l("stickers.switch.private-only"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.switch.private-only"),
+			ShowAlert:       true,
+		})
 	}
 	if parts[0] == "StickerPackUse" && len(parts) == 4 {
 		choice, found := getStealPackChoice(parts[2])
 		if !found || choice.userID != cb.From.ID || choice.chatID != chat.ID {
-			return answer(l("stickers.stealpack.choice-expired"), true)
+			return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+				CallbackQueryID: cb.ID,
+				Text:            l("stickers.stealpack.choice-expired"),
+				ShowAlert:       true,
+			})
 		}
 		index, err := strconv.Atoi(parts[3])
 		if err != nil || index < 1 || index > len(choice.packs) {
-			return answer(l("stickers.switch.not-found"), true)
+			return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+				CallbackQueryID: cb.ID,
+				Text:            l("stickers.switch.not-found"),
+				ShowAlert:       true,
+			})
 		}
 		choice, found = takeStealPackChoice(parts[2])
 		if !found {
-			return answer(l("stickers.stealpack.choice-expired"), true)
+			return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+				CallbackQueryID: cb.ID,
+				Text:            l("stickers.stealpack.choice-expired"),
+				ShowAlert:       true,
+			})
 		}
 		selected := choice.packs[index-1]
 		set, err := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: selected.PackID})
 		if err != nil || len(set.Stickers)+len(choice.stickers) > 120 {
-			return answer(l("stickers.stealpack.pack-no-longer-fits"), true)
+			return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+				CallbackQueryID: cb.ID,
+				Text:            l("stickers.stealpack.pack-no-longer-fits"),
+				ShowAlert:       true,
+			})
 		}
-		if err := answer("", false); err != nil {
+		if err := bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            "",
+			ShowAlert:       false,
+		}); err != nil {
 			return err
 		}
 		added, skipped, err := copyStickerBatch(ctx, bot, choice.userID, selected.PackID, selected.Title, choice.stickers)
@@ -555,38 +703,80 @@ func StealPackChoiceCallback(ctx *telegohandler.Context, update telego.Update) e
 		if skipped > 0 {
 			text = fmt.Sprintf(l("stickers.stealpack.partial"), added, len(choice.stickers), skipped)
 		}
-		_, err = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: choice.messageID, Text: text, ParseMode: "HTML", ReplyMarkup: packKeyboard(l, selected.PackID)})
-		return err
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:      telegoutil.ID(chat.ID),
+			MessageID:   choice.messageID,
+			Text:        text,
+			ParseMode:   "HTML",
+			ReplyMarkup: packKeyboard(l, selected.PackID),
+		})
+		return nil
 	}
 	if parts[3] == "packs" {
 		choice, found := getStealPackChoice(parts[2])
 		if !found || choice.userID != cb.From.ID || choice.chatID != chat.ID {
-			return answer(l("stickers.stealpack.choice-expired"), true)
+			return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+				CallbackQueryID: cb.ID,
+				Text:            l("stickers.stealpack.choice-expired"),
+				ShowAlert:       true,
+			})
 		}
 		keyboard := &telego.InlineKeyboardMarkup{}
 		for i, pack := range choice.packs {
-			keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []telego.InlineKeyboardButton{{Text: fmt.Sprintf("%d. %s", i+1, pack.Title), CallbackData: fmt.Sprintf("StickerPackUse|%d|%s|%d", cb.From.ID, parts[2], i+1)}})
+			keyboard.InlineKeyboard = append(keyboard.InlineKeyboard,
+				[]telego.InlineKeyboardButton{{
+					Text:         fmt.Sprintf("%d. %s", i+1, pack.Title),
+					CallbackData: fmt.Sprintf("StickerPackUse|%d|%s|%d", cb.From.ID, parts[2], i+1),
+				}},
+			)
 		}
 		if len(keyboard.InlineKeyboard) == 0 {
-			return answer(l("stickers.stealpack.choice-expired"), true)
+			return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+				CallbackQueryID: cb.ID,
+				Text:            l("stickers.stealpack.choice-expired"),
+				ShowAlert:       true,
+			})
 		}
-		_, err := bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: cb.Message.GetMessageID(), Text: l("stickers.stealpack.choose-pack"), ParseMode: "HTML", ReplyMarkup: keyboard})
-		if err != nil {
-			return err
-		}
-		return answer("", false)
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:      telegoutil.ID(chat.ID),
+			MessageID:   cb.Message.GetMessageID(),
+			Text:        l("stickers.stealpack.choose-pack"),
+			ParseMode:   "HTML",
+			ReplyMarkup: keyboard,
+		})
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            "",
+			ShowAlert:       false,
+		})
 	}
 	if len(parts) != 4 {
-		return answer(l("stickers.switch.not-found"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.switch.not-found"),
+			ShowAlert:       true,
+		})
 	}
 	choice, found := takeStealPackChoice(parts[2])
 	if !found || choice.userID != cb.From.ID || choice.chatID != chat.ID {
-		return answer(l("stickers.stealpack.choice-expired"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.stealpack.choice-expired"),
+			ShowAlert:       true,
+		})
 	}
 	if parts[3] != "split" && parts[3] != "new" {
-		return answer(l("stickers.switch.not-found"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.switch.not-found"),
+			ShowAlert:       true,
+		})
 	}
-	if err := answer("", false); err != nil {
+	if err := bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+		CallbackQueryID: cb.ID,
+		Text:            "",
+		ShowAlert:       false,
+	}); err != nil {
 		return err
 	}
 	targetID, targetTitle := choice.packID, choice.title
@@ -611,8 +801,14 @@ func StealPackChoiceCallback(ctx *telegohandler.Context, update telego.Update) e
 			repositories.UpsertStickerPack(choice.userID, secondID, secondTitle)
 		}
 		text := fmt.Sprintf(l("stickers.stealpack.split-done"), firstAdded, secondAdded, firstSkipped+secondSkipped)
-		_, err = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: choice.messageID, Text: text, ParseMode: "HTML", ReplyMarkup: packKeyboard(l, secondID)})
-		return err
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:      telegoutil.ID(chat.ID),
+			MessageID:   choice.messageID,
+			Text:        text,
+			ParseMode:   "HTML",
+			ReplyMarkup: packKeyboard(l, secondID),
+		})
+		return nil
 	}
 	title := normalizePackTitle(choice.title + " (2)")
 	packID := buildPackID(choice.userID, title, choice.botUsername)
@@ -621,16 +817,27 @@ func StealPackChoiceCallback(ctx *telegohandler.Context, update telego.Update) e
 		return err
 	}
 	if added == 0 {
-		_, err = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: choice.messageID, Text: l("stickers.stealpack.none-added"), ParseMode: "HTML"})
-		return err
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:    telegoutil.ID(chat.ID),
+			MessageID: choice.messageID,
+			Text:      l("stickers.stealpack.none-added"),
+			ParseMode: "HTML",
+		})
+		return nil
 	}
 	repositories.UpsertStickerPack(choice.userID, packID, title)
 	text := l("stickers.stealpack.done")
 	if skipped > 0 {
 		text = fmt.Sprintf(l("stickers.stealpack.partial"), added, len(toCopy), skipped)
 	}
-	_, err = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: choice.messageID, Text: text, ParseMode: "HTML", ReplyMarkup: packKeyboard(l, packID)})
-	return err
+	bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+		ChatID:      telegoutil.ID(chat.ID),
+		MessageID:   choice.messageID,
+		Text:        text,
+		ParseMode:   "HTML",
+		ReplyMarkup: packKeyboard(l, packID),
+	})
+	return nil
 }
 
 // Switch sets the caller's default pack by index or name: /switch [index|name].
@@ -640,18 +847,25 @@ func Switch(ctx *telegohandler.Context, update telego.Update) error {
 	l := i18n.Locale(msg.Chat)
 
 	if msg.From == nil {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.errors.no-user"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.errors.no-user"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 	target := strings.TrimSpace(utils.GetArgs(update))
 	if target == "" {
 		packs := validUserPacks(ctx, bot, msg.From.ID)
 		if len(packs) == 0 {
-			_, err := bot.SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.mypacks.none"), ParseMode: "HTML", ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID}})
-			return err
+			bot.SendMessage(ctx, &telego.SendMessageParams{
+				ChatID:          telegoutil.ID(msg.Chat.ID),
+				Text:            l("stickers.mypacks.none"),
+				ParseMode:       "HTML",
+				ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
+			})
+			return nil
 		}
 		keyboard := &telego.InlineKeyboardMarkup{}
 		for i, pack := range packs {
@@ -661,47 +875,71 @@ func Switch(ctx *telegohandler.Context, update telego.Update) error {
 				if pack.IsDefault {
 					mark = "[✔]"
 				}
-				keyboard.InlineKeyboard = append(keyboard.InlineKeyboard, []telego.InlineKeyboardButton{{Text: fmt.Sprintf("%s - (%d. %s)", mark, i+1, pack.Title), CallbackData: fmt.Sprintf("StickerSwitch|%d|%d", msg.From.ID, i+1)}})
+				keyboard.InlineKeyboard = append(keyboard.InlineKeyboard,
+					[]telego.InlineKeyboardButton{{
+						Text:         fmt.Sprintf("%s - %d. %s", mark, i+1, pack.Title),
+						CallbackData: fmt.Sprintf("StickerSwitch|%d|%d", msg.From.ID, i+1),
+					}},
+				)
 			}
 		}
 		if len(keyboard.InlineKeyboard) == 0 {
-			_, err := bot.SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.switch.no-selectable"), ParseMode: "HTML", ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID}})
-			return err
+			bot.SendMessage(ctx, &telego.SendMessageParams{
+				ChatID:          telegoutil.ID(msg.Chat.ID),
+				Text:            l("stickers.switch.no-selectable"),
+				ParseMode:       "HTML",
+				ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
+			})
+			return nil
 		}
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.switch.choose"), ParseMode: "HTML", ReplyMarkup: keyboard, ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID}})
-		return err
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.switch.choose"),
+			ParseMode:       "HTML",
+			ReplyMarkup:     keyboard,
+			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
+		})
+		return nil
 	}
 
 	packs := validUserPacks(ctx, bot, msg.From.ID)
 	if len(packs) == 0 {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.mypacks.none"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.mypacks.none"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 	selected := resolvePackTarget(packs, target)
 	if selected == nil {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: fmt.Sprintf(l("stickers.switch.not-found"), html.EscapeString(target)), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            fmt.Sprintf(l("stickers.switch.not-found"), html.EscapeString(target)),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 	if selected.IsDefault {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: fmt.Sprintf(l("stickers.switch.already"), html.EscapeString(selected.Title)), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            fmt.Sprintf(l("stickers.switch.already"), html.EscapeString(selected.Title)),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 
 	repositories.SetDefaultStickerPack(msg.From.ID, selected.PackID)
-	_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-		ChatID: telegoutil.ID(msg.Chat.ID), Text: fmt.Sprintf(l("stickers.switch.done"), html.EscapeString(selected.Title)), ParseMode: "HTML",
+	bot.SendMessage(ctx, &telego.SendMessageParams{
+		ChatID:          telegoutil.ID(msg.Chat.ID),
+		Text:            fmt.Sprintf(l("stickers.switch.done"), html.EscapeString(selected.Title)),
+		ParseMode:       "HTML",
 		ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 	})
-	return err
+	return nil
 }
 
 // SwitchCallback changes the default pack from the /switch selection keyboard.
@@ -710,43 +948,74 @@ func SwitchCallback(ctx *telegohandler.Context, update telego.Update) error {
 	bot := ctx.Bot()
 	chat := cb.Message.GetChat()
 	l := i18n.Locale(chat)
-	answer := func(text string, alert bool) error {
-		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: text, ShowAlert: alert})
-	}
 	if cb.Message.GetChat().Type != telego.ChatTypePrivate {
-		return answer(l("stickers.switch.private-only"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.switch.private-only"),
+			ShowAlert:       true,
+		})
 	}
 	var index int
 	parts := strings.Split(cb.Data, "|")
 	if len(parts) != 3 {
-		return answer(l("stickers.switch.not-found"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.switch.not-found"),
+			ShowAlert:       true,
+		})
 	}
 	ownerID, err := strconv.ParseInt(parts[1], 10, 64)
 	if err != nil || cb.From.ID != ownerID {
-		return answer(l("stickers.switch.not-for-you"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.switch.not-for-you"),
+			ShowAlert:       true,
+		})
 	}
 	index, err = strconv.Atoi(parts[2])
 	if err != nil {
-		return answer(l("stickers.switch.not-found"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.switch.not-found"),
+			ShowAlert:       true,
+		})
 	}
 	packs := validUserPacks(ctx, bot, cb.From.ID)
 	if index < 1 || index > len(packs) {
-		return answer(l("stickers.switch.not-found"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.switch.not-found"),
+			ShowAlert:       true,
+		})
 	}
 	selected := packs[index-1]
 	set, err := bot.GetStickerSet(ctx, &telego.GetStickerSetParams{Name: selected.PackID})
 	if err != nil || len(set.Stickers) > 120 {
-		return answer(l("stickers.switch.too-large"), true)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            l("stickers.switch.too-large"),
+			ShowAlert:       true,
+		})
 	}
 	if selected.IsDefault {
-		return answer(fmt.Sprintf(l("stickers.switch.already"), html.EscapeString(selected.Title)), false)
+		return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+			CallbackQueryID: cb.ID,
+			Text:            fmt.Sprintf(l("stickers.switch.already"), html.EscapeString(selected.Title)),
+			ShowAlert:       false,
+		})
 	}
 	repositories.SetDefaultStickerPack(cb.From.ID, selected.PackID)
-	_, err = bot.EditMessageText(ctx, &telego.EditMessageTextParams{ChatID: telegoutil.ID(chat.ID), MessageID: cb.Message.GetMessageID(), Text: fmt.Sprintf(l("stickers.switch.done"), html.EscapeString(selected.Title)), ParseMode: "HTML"})
-	if err != nil {
-		return err
-	}
-	return answer("", false)
+	bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+		ChatID:    telegoutil.ID(chat.ID),
+		MessageID: cb.Message.GetMessageID(),
+		Text:      fmt.Sprintf(l("stickers.switch.done"), html.EscapeString(selected.Title)),
+		ParseMode: "HTML",
+	})
+	return bot.AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{
+		CallbackQueryID: cb.ID,
+		Text:            "",
+		ShowAlert:       false,
+	})
 }
 
 // DelPack deletes one of the caller's tracked sticker sets entirely (via the
@@ -757,49 +1026,63 @@ func DelPack(ctx *telegohandler.Context, update telego.Update) error {
 	l := i18n.Locale(msg.Chat)
 
 	if msg.From == nil {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.errors.no-user"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.errors.no-user"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 	target := strings.TrimSpace(utils.GetArgs(update))
 	if target == "" {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.delpack.usage"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.delpack.usage"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 
 	packs := validUserPacks(ctx, bot, msg.From.ID)
 	if len(packs) == 0 {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.mypacks.none"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.mypacks.none"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 	selected := resolvePackTarget(packs, target)
 	if selected == nil {
-		_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: fmt.Sprintf(l("stickers.delpack.not-found"), html.EscapeString(target)), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            fmt.Sprintf(l("stickers.delpack.not-found"), html.EscapeString(target)),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return err
+		return nil
 	}
 
 	if err := bot.DeleteStickerSet(ctx, &telego.DeleteStickerSetParams{Name: selected.PackID}); err != nil {
-		_, sendErr := bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: l("stickers.delpack.failed"), ParseMode: "HTML",
+		bot.SendMessage(ctx, &telego.SendMessageParams{
+			ChatID:          telegoutil.ID(msg.Chat.ID),
+			Text:            l("stickers.delpack.failed"),
+			ParseMode:       "HTML",
 			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
-		return sendErr
+		return nil
 	}
 	repositories.RemoveStickerPack(msg.From.ID, selected.PackID)
-	_, err := bot.SendMessage(ctx, &telego.SendMessageParams{
-		ChatID: telegoutil.ID(msg.Chat.ID), Text: fmt.Sprintf(l("stickers.delpack.done"), html.EscapeString(selected.Title)), ParseMode: "HTML",
-		ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
+	bot.SendMessage(ctx, &telego.SendMessageParams{
+		ChatID:    telegoutil.ID(msg.Chat.ID),
+		Text:      fmt.Sprintf(l("stickers.delpack.done"), html.EscapeString(selected.Title)),
+		ParseMode: "HTML",
+		ReplyParameters: &telego.ReplyParameters{
+			MessageID: msg.MessageID,
+		},
 	})
-	return err
+	return nil
 }

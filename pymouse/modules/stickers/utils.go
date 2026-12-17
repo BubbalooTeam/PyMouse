@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"pymouse/pymouse/config"
 	"pymouse/pymouse/database/models"
 	"pymouse/pymouse/database/repositories"
@@ -78,7 +79,7 @@ func getStealPackChoice(key string) (stealPackChoice, bool) {
 // downloadDir is the local scratch directory for sticker media, cleaned up
 // right after each command.
 func downloadDir() string {
-	return fmt.Sprintf("%s/%s", config.DownloadPath, "stickers")
+	return filepath.Join(config.DownloadPath, "stickers")
 }
 
 func packURL(packID string) string {
@@ -224,6 +225,19 @@ func downloadTelegramFile(ctx context.Context, bot *telego.Bot, fileID, dir, fil
 		return "", errors.New("could not resolve the file")
 	}
 
+	// A local Bot API server returns the file's absolute path on disk instead
+	// of a path that can be fetched with FileDownloadURL.
+	if filepath.IsAbs(file.FilePath) {
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			return "", err
+		}
+		path := filepath.Join(dir, filename)
+		if err := copyFile(path, file.FilePath); err != nil {
+			return "", errors.New("could not save the file")
+		}
+		return path, nil
+	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, bot.FileDownloadURL(file.FilePath), nil)
 	if err != nil {
 		return "", err
@@ -241,7 +255,7 @@ func downloadTelegramFile(ctx context.Context, bot *telego.Bot, fileID, dir, fil
 	if err := os.MkdirAll(dir, 0755); err != nil {
 		return "", err
 	}
-	path := dir + "/" + filename
+	path := filepath.Join(dir, filename)
 	out, err := os.Create(path)
 	if err != nil {
 		return "", err
@@ -252,6 +266,25 @@ func downloadTelegramFile(ctx context.Context, bot *telego.Bot, fileID, dir, fil
 		return "", errors.New("could not save the file")
 	}
 	return path, nil
+}
+
+func copyFile(dst, src string) error {
+	input, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer input.Close()
+
+	output, err := os.Create(dst)
+	if err != nil {
+		return err
+	}
+	if _, err := output.ReadFrom(input); err != nil {
+		output.Close()
+		os.Remove(dst)
+		return err
+	}
+	return output.Close()
 }
 
 // preparePhotoSticker downloads a photo and converts it into a static
@@ -299,9 +332,13 @@ func prepareVideoSticker(ctx context.Context, bot *telego.Bot, fileID string) (s
 	if err != nil || duration <= 0 || duration > 3.5 {
 		return "", errors.New("video or GIF must be 3.5 seconds or shorter")
 	}
-	dst := downloadDir() + "/" + uuid.NewString() + ".webm"
+	dst := filepath.Join(downloadDir(), uuid.NewString()+".webm")
 	filter := "scale=512:512:force_original_aspect_ratio=decrease,pad=512:512:(ow-iw)/2:(oh-ih)/2:color=0x00000000,fps=30,format=yuva420p"
-	cmd := exec.CommandContext(ctx, "ffmpeg", "-y", "-i", src, "-t", "3.5", "-an", "-vf", filter, "-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32", "-deadline", "good", "-cpu-used", "2", dst)
+	cmd := exec.CommandContext(ctx, "ffmpeg",
+		"-y", "-i", src, "-t", "3.5", "-an", "-vf", filter,
+		"-c:v", "libvpx-vp9", "-b:v", "0", "-crf", "32",
+		"-deadline", "good", "-cpu-used", "2", dst,
+	)
 	if _, err := cmd.CombinedOutput(); err != nil {
 		os.Remove(dst)
 		return "", errors.New("could not convert this video or GIF into a sticker")
@@ -325,7 +362,16 @@ func buildInputSticker(ctx context.Context, bot *telego.Bot, media replyMedia, e
 			os.Remove(path)
 			return telego.InputSticker{}, noop, errors.New("could not read the prepared sticker")
 		}
-		return telego.InputSticker{Sticker: telegoutil.File(file), Format: "video", EmojiList: []string{emoji}}, func() { file.Close(); os.Remove(path) }, nil
+		input := telego.InputSticker{
+			Sticker:   telegoutil.File(file),
+			Format:    "video",
+			EmojiList: []string{emoji},
+		}
+		cleanup := func() {
+			file.Close()
+			os.Remove(path)
+		}
+		return input, cleanup, nil
 	}
 	if media.format != "photo" {
 		return telego.InputSticker{

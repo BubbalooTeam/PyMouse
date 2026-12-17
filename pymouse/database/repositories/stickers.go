@@ -49,8 +49,10 @@ func UpsertStickerPack(userID int64, packID, title string) {
 		}
 	}
 	packs = append(packs, models.StickerPack{
-		PackID: packID, Title: title,
-		PackIndex: len(packs) + 1, IsDefault: isDefault,
+		PackID:    packID,
+		Title:     title,
+		PackIndex: len(packs) + 1,
+		IsDefault: isDefault,
 	})
 	saveStickerPacks(userID, packs)
 }
