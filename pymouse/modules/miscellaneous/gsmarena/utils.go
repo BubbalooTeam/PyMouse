@@ -576,10 +576,13 @@ func findDeviceSpec(details []models.DevicePhoneDetail, category string, attrs [
 }
 
 func localizedSpecAttribute(attribute string, l func(string) string) string {
+	if strings.EqualFold(strings.TrimSpace(attribute), "ram") {
+		return l("gsmarena.phone-formatter.fields.internal")
+	}
 	keys := map[string]string{
 		"technology": "technology", "speed": "speed", "sim": "sim",
 		"dimensions": "dimensions", "weight": "weight", "type": "type", "size": "size",
-		"internal": "internal", "ram": "ram", "card slot": "card-slot",
+		"internal": "internal", "card slot": "card-slot",
 		"resolution": "resolution", "protection": "protection", "os": "os", "chipset": "chipset",
 		"cpu": "cpu", "gpu": "gpu", "loudspeaker": "loudspeaker", "3.5mm jack": "jack",
 		"wlan": "wifi", "bluetooth": "bluetooth", "positioning": "positioning", "nfc": "nfc",
