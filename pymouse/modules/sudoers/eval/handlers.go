@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
+	"runtime"
 	"strings"
 	"time"
 
@@ -64,7 +66,11 @@ func Handler(ctx *telegohandler.Context, update telego.Update) error {
 	}
 	runCtx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(runCtx, "go", "run", path)
+	goBin, err := findGo()
+	if err != nil {
+		return editResult(ctx, msg.Chat.ID, progress.MessageID, err.Error())
+	}
+	cmd := exec.CommandContext(runCtx, goBin, "run", path)
 	cmd.Dir = workdir
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
@@ -83,4 +89,41 @@ func Handler(ctx *telegohandler.Context, update telego.Update) error {
 		result = "Execution completed with no output."
 	}
 	return editResult(ctx, msg.Chat.ID, progress.MessageID, result)
+}
+
+// findGo resolves the Go toolchain even when the bot runs under a service
+// manager with a restricted PATH. GO_BIN can be set to override the lookup.
+func findGo() (string, error) {
+	if configured := os.Getenv("GO_BIN"); configured != "" {
+		if filepath.IsAbs(configured) || strings.ContainsRune(configured, filepath.Separator) {
+			if info, err := os.Stat(configured); err == nil && !info.IsDir() && info.Mode()&0111 != 0 {
+				return configured, nil
+			}
+			return "", fmt.Errorf("Go executable at GO_BIN=%q is not available or executable", configured)
+		}
+		if resolved, err := exec.LookPath(configured); err == nil {
+			return resolved, nil
+		}
+		return "", fmt.Errorf("Go executable %q from GO_BIN was not found in PATH", configured)
+	}
+	if resolved, err := exec.LookPath("go"); err == nil {
+		return resolved, nil
+	}
+
+	candidates := []string{
+		filepath.Join(runtime.GOROOT(), "bin", "go"),
+		filepath.Join(os.Getenv("GOROOT"), "bin", "go"),
+		"/usr/local/go/bin/go",
+		"/usr/bin/go",
+		"/bin/go",
+	}
+	for _, candidate := range candidates {
+		if candidate == "" {
+			continue
+		}
+		if info, err := os.Stat(candidate); err == nil && !info.IsDir() && info.Mode()&0111 != 0 {
+			return candidate, nil
+		}
+	}
+	return "", fmt.Errorf("Go executable was not found in PATH or standard Go install locations; set GO_BIN to its full path")
 }
