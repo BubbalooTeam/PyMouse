@@ -516,6 +516,84 @@ func extractSpecifications(
 	return ""
 }
 
+type formattedSpecField struct {
+	category string
+	attrs    []string
+	label    string
+	group    string
+}
+
+type formattedSpecSection struct {
+	title  string
+	fields []formattedSpecField
+}
+
+var formattedSpecSections = []formattedSpecSection{
+	{title: "announced", fields: []formattedSpecField{
+		{category: "Launch", attrs: []string{"Announced"}, label: "announced"},
+		{category: "Launch", attrs: []string{"Status"}, label: "status"},
+	}},
+	{title: "network", fields: []formattedSpecField{
+		{category: "Network", attrs: []string{"Technology", "Speed"}},
+		{category: "Body", attrs: []string{"SIM"}},
+	}},
+	{title: "body", fields: []formattedSpecField{{category: "Body", attrs: []string{"Dimensions", "Weight"}}}},
+	{title: "display", fields: []formattedSpecField{{category: "Display", attrs: []string{"Type", "Size", "Resolution", "Protection"}}}},
+	{title: "platform", fields: []formattedSpecField{{category: "Platform", attrs: []string{"OS", "Chipset", "CPU", "GPU"}}}},
+	{title: "memory", fields: []formattedSpecField{{category: "Memory", attrs: []string{"Internal", "RAM", "Card slot"}}}},
+	{title: "cameras", fields: []formattedSpecField{
+		{category: "Main Camera", attrs: []string{""}, group: "camera-rear"},
+		{category: "Selfie camera", attrs: []string{""}, group: "camera-front"},
+	}},
+	{title: "sound", fields: []formattedSpecField{{category: "Sound", attrs: []string{"Loudspeaker", "3.5mm jack"}}}},
+	{title: "comms", fields: []formattedSpecField{{category: "Comms", attrs: []string{"WLAN", "Bluetooth", "Positioning", "NFC", "Radio", "USB"}}}},
+	{title: "battery", fields: []formattedSpecField{{category: "Battery", attrs: []string{"Type", "Charging", "Stand-by", "Talk time", "Music play"}}}},
+	{title: "features", fields: []formattedSpecField{{category: "Features", attrs: []string{"Sensors", "Other"}}}},
+}
+
+func findDeviceSpec(details []models.DevicePhoneDetail, category string, attrs []string) []models.DeviceSpecification {
+	var found []models.DeviceSpecification
+	for _, section := range details {
+		if !strings.EqualFold(strings.TrimSpace(section.Category), category) {
+			continue
+		}
+		for _, spec := range section.Specifications {
+			if len(attrs) == 1 && attrs[0] == "" {
+				if strings.TrimSpace(spec.Value) != "" && strings.TrimSpace(spec.Value) != "-" {
+					found = append(found, spec)
+				}
+				continue
+			}
+			for _, attr := range attrs {
+				if strings.EqualFold(strings.TrimSpace(spec.Attrs), attr) && strings.TrimSpace(spec.Value) != "" && strings.TrimSpace(spec.Value) != "-" {
+					found = append(found, spec)
+					break
+				}
+			}
+		}
+	}
+	return found
+}
+
+func localizedSpecAttribute(attribute string, l func(string) string) string {
+	keys := map[string]string{
+		"technology": "technology", "speed": "speed", "sim": "sim",
+		"dimensions": "dimensions", "weight": "weight", "type": "type", "size": "size",
+		"internal": "internal", "ram": "ram", "card slot": "card-slot",
+		"resolution": "resolution", "protection": "protection", "os": "os", "chipset": "chipset",
+		"cpu": "cpu", "gpu": "gpu", "loudspeaker": "loudspeaker", "3.5mm jack": "jack",
+		"wlan": "wifi", "bluetooth": "bluetooth", "positioning": "positioning", "nfc": "nfc",
+		"radio": "radio", "usb": "usb", "charging": "charging", "stand-by": "standby",
+		"talk time": "talk-time", "music play": "music-play", "sensors": "sensors", "other": "other",
+		"features": "camera-features", "video": "video", "single": "camera-single",
+		"dual": "camera-dual", "triple": "camera-triple", "quad": "camera-quad",
+	}
+	if key, ok := keys[strings.ToLower(strings.TrimSpace(attribute))]; ok {
+		return l("gsmarena.phone-formatter.fields." + key)
+	}
+	return attribute
+}
+
 func parseSpecifications(phone_details []models.DevicePhoneDetail) ParsedSpecs {
 	return ParsedSpecs{
 		Status:       extractSpecifications(phone_details, "Launch", []string{"Status"}),
@@ -540,8 +618,6 @@ func formatGSMarenaMessage(
 	l func(string) string,
 ) string {
 
-	parsed := parseSpecifications(device.PhoneDetails)
-
 	var b strings.Builder
 
 	// Header
@@ -553,32 +629,33 @@ func formatGSMarenaMessage(
 		device.Name,
 	))
 
-	writeField := func(key, value string) {
-		if strings.TrimSpace(value) == "" || value == "-" {
-			return
+	for _, section := range formattedSpecSections {
+		var lines []string
+		for _, field := range section.fields {
+			specs := findDeviceSpec(device.PhoneDetails, field.category, field.attrs)
+			if len(specs) > 0 && field.group != "" {
+				if len(lines) > 0 {
+					lines = append(lines, "")
+				}
+				lines = append(lines, fmt.Sprintf("<b>%s</b>", l("gsmarena.phone-formatter.fields."+field.group)))
+			}
+			for _, spec := range specs {
+				label := localizedSpecAttribute(spec.Attrs, l)
+				if field.label != "" {
+					label = l("gsmarena.phone-formatter.fields." + field.label)
+				}
+				lines = append(lines, fmt.Sprintf("<b>%s:</b> <i>%s</i>", label, spec.Value))
+			}
 		}
-
-		b.WriteString(fmt.Sprintf(
-			"<b>%s:</b> <i>%s</i>\n\n",
-			l(fmt.Sprintf("gsmarena.phone-formatter.%s", key)),
-			value,
-		))
+		if len(lines) == 0 {
+			continue
+		}
+		if section.title == "announced" {
+			b.WriteString(strings.Join(lines, "\n") + "\n\n")
+			continue
+		}
+		b.WriteString(fmt.Sprintf("<u><b>%s</b></u>\n%s\n\n", l("gsmarena.phone-formatter.categories."+section.title), strings.Join(lines, "\n")))
 	}
-
-	writeField("status", parsed.Status)
-	writeField("network", parsed.Network)
-	writeField("dimensions", parsed.Dimensions)
-	writeField("weight", parsed.Weight)
-	writeField("jack", parsed.Jack)
-	writeField("usb", parsed.USB)
-	writeField("sensors", parsed.Sensors)
-	writeField("battery", parsed.Battery)
-	writeField("charging", parsed.Charging)
-	writeField("display", parsed.Display)
-	writeField("chipset", parsed.Chipset)
-	writeField("main-camera", parsed.MainCamera)
-	writeField("selfie-camera", parsed.SelfieCamera)
-	writeField("memory", parsed.Memory)
 
 	return b.String()
 }
