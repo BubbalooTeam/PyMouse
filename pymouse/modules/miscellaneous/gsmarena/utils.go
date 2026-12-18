@@ -669,18 +669,10 @@ func formatGSMarenaMessage(
 }
 
 func formatDeviceName(name string) string {
-	reLowerNumber := regexp.MustCompile(`([a-z])([0-9])`)
-	name = reLowerNumber.ReplaceAllString(name, `$1 $2`)
-
-	reLowerUpper := regexp.MustCompile(`([a-z])([A-Z])`)
-	name = reLowerUpper.ReplaceAllString(name, `$1 $2`)
-
-	words := strings.Fields(name)
-	for i, w := range words {
-		words[i] = strings.ToUpper(w[:1]) + strings.ToLower(w[1:])
-	}
-
-	return strings.Join(words, " ")
+	// Keep the source spelling for product names: title-casing every word
+	// turns names such as "iPhone" into "Iphone" and splits model suffixes
+	// such as "C78" into separate words.
+	return strings.Join(strings.Fields(name), " ")
 }
 
 func GSMarenaCreateKeyboard(
