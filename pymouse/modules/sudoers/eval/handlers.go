@@ -14,11 +14,9 @@ import (
 	"github.com/mymmrac/telego"
 	"github.com/mymmrac/telego/telegohandler"
 	"github.com/mymmrac/telego/telegoutil"
-	"pymouse/pymouse/helpers/utils"
 )
 
-// Eval accepts a Go function body. It runs in a temporary Go program with
-// ctx and bot (*telego.Bot) available, so snippets can use the bot API.
+// Eval accepts a complete Go program, including its own imports and main.
 func Handler(ctx *telegohandler.Context, update telego.Update) error {
 	msg := update.Message
 	code := ""
@@ -29,11 +27,11 @@ func Handler(ctx *telegohandler.Context, update telego.Update) error {
 		}
 	}
 	if code == "" {
-		code = strings.TrimSpace(utils.GetArgs(update))
+		code = commandArgs(msg.Text)
 	}
 	if code == "" {
 		_, err := ctx.Bot().SendMessage(ctx, &telego.SendMessageParams{
-			ChatID: telegoutil.ID(msg.Chat.ID), Text: "<b>Use /eval followed by Go code or reply to a message containing code.</b>",
+			ChatID: telegoutil.ID(msg.Chat.ID), Text: "<b>Use /eval followed by a complete Go program or reply to a message containing one.</b>",
 			ParseMode: telego.ModeHTML, ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
 		})
 		return err
@@ -45,15 +43,13 @@ func Handler(ctx *telegohandler.Context, update telego.Update) error {
 	if err != nil {
 		return err
 	}
-	program := "package main\nimport (\"context\"; \"fmt\"; \"os\"; \"github.com/mymmrac/telego\")\n" +
-		"func main() { ctx := context.Background(); _ = ctx; options := []telego.BotOption{}; if api := os.Getenv(\"TELEGRAM_API_URL\"); api != \"\" { options = append(options, telego.WithAPIServer(api)) }; bot, err := telego.NewBot(os.Getenv(\"BOT_TOKEN\"), options...); if err != nil { panic(err) }; _ = fmt.Print; _ = bot\n" + code + "\n}\n"
 	tmp, err := os.CreateTemp("", "pymouse-eval-*.go")
 	if err != nil {
 		return editResult(ctx, msg.Chat.ID, progress.MessageID, fmt.Sprintf("Execution failed: %v", err))
 	}
 	path := tmp.Name()
 	defer os.Remove(path)
-	if _, err := tmp.WriteString(program); err != nil {
+	if _, err := tmp.WriteString(buildProgram(code)); err != nil {
 		tmp.Close()
 		return editResult(ctx, msg.Chat.ID, progress.MessageID, fmt.Sprintf("Execution failed: %v", err))
 	}
@@ -89,6 +85,21 @@ func Handler(ctx *telegohandler.Context, update telego.Update) error {
 		result = "Execution completed with no output."
 	}
 	return editResult(ctx, msg.Chat.ID, progress.MessageID, result)
+}
+
+func commandArgs(text string) string {
+	separator := strings.IndexAny(text, " \t\r\n")
+	if separator < 0 {
+		return ""
+	}
+	return strings.TrimSpace(text[separator:])
+}
+
+func buildProgram(code string) string {
+	if strings.HasPrefix(strings.TrimSpace(code), "package ") {
+		return code
+	}
+	return "package main\n" + code
 }
 
 // findGo resolves the Go toolchain even when the bot runs under a service
