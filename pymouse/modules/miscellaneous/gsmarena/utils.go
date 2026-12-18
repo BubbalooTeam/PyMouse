@@ -637,14 +637,14 @@ func formatGSMarenaMessage(
 				if len(lines) > 0 {
 					lines = append(lines, "")
 				}
-				lines = append(lines, fmt.Sprintf("<b>%s</b>", l("gsmarena.phone-formatter.fields."+field.group)))
+				lines = append(lines, fmt.Sprintf("<b>%s:</b>", l("gsmarena.phone-formatter.fields."+field.group)))
 			}
 			for _, spec := range specs {
 				label := localizedSpecAttribute(spec.Attrs, l)
 				if field.label != "" {
 					label = l("gsmarena.phone-formatter.fields." + field.label)
 				}
-				lines = append(lines, fmt.Sprintf("<b>%s:</b> <i>%s</i>", label, spec.Value))
+				lines = append(lines, fmt.Sprintf("• <b>%s:</b> <i>%s</i>", label, spec.Value))
 			}
 		}
 		if len(lines) == 0 {
@@ -654,7 +654,12 @@ func formatGSMarenaMessage(
 			b.WriteString(strings.Join(lines, "\n") + "\n\n")
 			continue
 		}
-		b.WriteString(fmt.Sprintf("<u><b>%s</b></u>\n%s\n\n", l("gsmarena.phone-formatter.categories."+section.title), strings.Join(lines, "\n")))
+		title := l("gsmarena.phone-formatter.categories." + section.title)
+		emoji, category := "", title
+		if split := strings.IndexByte(title, ' '); split > 0 {
+			emoji, category = title[:split], title[split+1:]
+		}
+		b.WriteString(fmt.Sprintf("%s <u><b>%s</b></u>:\n%s\n\n", emoji, category, strings.Join(lines, "\n")))
 	}
 
 	return b.String()

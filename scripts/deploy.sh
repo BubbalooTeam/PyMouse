@@ -25,13 +25,27 @@ set -euo pipefail
 
 INSTALL_DIR="${PYMOUSE_INSTALL_DIR:-/root/PyMouse}"
 BIN_PATH="${INSTALL_DIR}/bin/PyMouse"
+GO_BIN_CONFIGURED="${GO_BIN+x}"
 GO_BIN="${GO_BIN:-go}"
 
 cd "$INSTALL_DIR"
 
 if ! command -v "$GO_BIN" >/dev/null 2>&1; then
-    echo "ERROR: 'go' not found on PATH (set GO_BIN=/usr/local/go/bin/go if needed)." >&2
-    exit 1
+    if [[ -n "$GO_BIN_CONFIGURED" ]]; then
+        echo "ERROR: Go executable '$GO_BIN' from GO_BIN was not found." >&2
+        exit 1
+    fi
+    for candidate in "${GOROOT:-}/bin/go" /usr/local/go/bin/go /usr/bin/go /bin/go; do
+        if [[ -n "$candidate" && -x "$candidate" ]]; then
+            GO_BIN="$candidate"
+            export PATH="$(dirname "$GO_BIN"):$PATH"
+            break
+        fi
+    done
+    if ! command -v "$GO_BIN" >/dev/null 2>&1; then
+        echo "ERROR: 'go' not found on PATH or standard Go install locations (set GO_BIN to its full path)." >&2
+        exit 1
+    fi
 fi
 
 echo "==> Preparing YouTube dependencies..."
