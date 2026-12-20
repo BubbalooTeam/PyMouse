@@ -113,7 +113,8 @@ func Callback(ctx *telegohandler.Context, update telego.Update) error {
 		return ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: "This broadcast has already started or finished."})
 	}
 	current.started = true
-	jobCtx, cancel := context.WithCancel(context.Background())
+	editCtx := ctx.WithoutCancel()
+	jobCtx, cancel := context.WithCancel(editCtx)
 	current.cancel = cancel
 	body := current.body
 	entities := append([]telego.MessageEntity(nil), current.entities...)
@@ -152,13 +153,14 @@ func Callback(ctx *telegohandler.Context, update telego.Update) error {
 	}
 	bot := ctx.Bot()
 	chatID, messageID := callbackMessage.Chat.ID, callbackMessage.MessageID
-	go runBroadcast(jobCtx, cancel, bot, current, parts[2], chatID, messageID, users, groups, body, entities)
+	go runBroadcast(jobCtx, cancel, editCtx, bot, current, parts[2], chatID, messageID, users, groups, body, entities)
 	return nil
 }
 
 func runBroadcast(
 	jobCtx context.Context,
 	cancel context.CancelFunc,
+	ctx *telegohandler.Context,
 	bot *telego.Bot,
 	current *job,
 	token string,
@@ -181,7 +183,7 @@ func runBroadcast(
 	progress := time.NewTicker(5 * time.Minute)
 	defer progress.Stop()
 	updateProgress := func() {
-		_, err := bot.EditMessageText(context.Background(), &telego.EditMessageTextParams{
+		_, err := bot.EditMessageText(ctx, &telego.EditMessageTextParams{
 			ChatID: telegoutil.ID(chatID), MessageID: messageID,
 			Text:      fmt.Sprintf("<b>Broadcasting…</b>\n<b>Users:</b> %d/%d\n<b>Groups:</b> %d/%d", usersSent+usersFailed, len(users), groupsSent+groupsFailed, len(groups)),
 			ParseMode: telego.ModeHTML,
@@ -252,7 +254,7 @@ func runBroadcast(
 	if jobCtx.Err() != nil {
 		status = "Canceled"
 	}
-	_, err := bot.EditMessageText(context.Background(), &telego.EditMessageTextParams{
+	_, err := bot.EditMessageText(ctx, &telego.EditMessageTextParams{
 		ChatID: telegoutil.ID(chatID), MessageID: messageID,
 		Text: fmt.Sprintf(
 			"<b>%s</b>\n<b>Users:</b> %d/%d\n<b>Groups:</b> %d/%d\n<b>Total successful sends:</b> %d\n<b>Users failed:</b> %d/%d\n<b>Groups failed:</b> %d/%d\n<b>Total time:</b> %s",
