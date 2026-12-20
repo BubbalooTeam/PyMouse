@@ -12,6 +12,7 @@ import (
 	"github.com/mymmrac/telego"
 	"github.com/mymmrac/telego/telegohandler"
 	"github.com/mymmrac/telego/telegoutil"
+	"github.com/sirupsen/logrus"
 )
 
 func Handler(ctx *telegohandler.Context, update telego.Update) error {
@@ -96,14 +97,14 @@ func Callback(ctx *telegohandler.Context, update telego.Update) error {
 			_, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
 				ChatID: telegoutil.ID(callbackMessage.Chat.ID), MessageID: callbackMessage.MessageID,
 				Text: "<b>Cancellation requested...</b>", ParseMode: telego.ModeHTML,
-				ReplyMarkup: &telego.InlineKeyboardMarkup{},
+				ReplyMarkup: &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{}},
 			})
 			return err
 		}
 		_, err := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
 			ChatID: telegoutil.ID(callbackMessage.Chat.ID), MessageID: callbackMessage.MessageID,
 			Text: "<b>Broadcast canceled.</b>", ParseMode: telego.ModeHTML,
-			ReplyMarkup: &telego.InlineKeyboardMarkup{},
+			ReplyMarkup: &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{}},
 		})
 		return err
 	}
@@ -117,14 +118,6 @@ func Callback(ctx *telegohandler.Context, update telego.Update) error {
 	body := current.body
 	entities := append([]telego.MessageEntity(nil), current.entities...)
 	current.mu.Unlock()
-	defer func() {
-		cancel()
-		current.mu.Lock()
-		current.done = true
-		current.cancel = nil
-		current.mu.Unlock()
-		jobs.Delete(parts[2])
-	}()
 
 	var groups, users []int64
 	if parts[1] == "groups" || parts[1] == "all" {
@@ -145,41 +138,130 @@ func Callback(ctx *telegohandler.Context, update telego.Update) error {
 		}}},
 	})
 	if err != nil {
+		cancel()
+		current.mu.Lock()
+		current.done = true
+		current.cancel = nil
+		current.mu.Unlock()
+		jobs.Delete(parts[2])
 		_ = ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID, Text: "Could not start this broadcast."})
 		return err
 	}
+	if err := ctx.Bot().AnswerCallbackQuery(ctx, &telego.AnswerCallbackQueryParams{CallbackQueryID: cb.ID}); err != nil {
+		logrus.WithError(err).Warn("Failed to answer broadcast callback")
+	}
+	bot := ctx.Bot()
+	chatID, messageID := callbackMessage.Chat.ID, callbackMessage.MessageID
+	go runBroadcast(jobCtx, cancel, bot, current, parts[2], chatID, messageID, users, groups, body, entities)
+	return nil
+}
+
+func runBroadcast(
+	jobCtx context.Context,
+	cancel context.CancelFunc,
+	bot *telego.Bot,
+	current *job,
+	token string,
+	chatID int64,
+	messageID int,
+	users, groups []int64,
+	body string,
+	entities []telego.MessageEntity,
+) {
 	started := time.Now()
-	sendToTargets := func(targets []int64) (sent, failed int) {
+	defer func() {
+		cancel()
+		current.mu.Lock()
+		current.done = true
+		current.cancel = nil
+		current.mu.Unlock()
+		jobs.Delete(token)
+	}()
+	var usersSent, usersFailed, groupsSent, groupsFailed int
+	progress := time.NewTicker(5 * time.Minute)
+	defer progress.Stop()
+	updateProgress := func() {
+		_, err := bot.EditMessageText(context.Background(), &telego.EditMessageTextParams{
+			ChatID: telegoutil.ID(chatID), MessageID: messageID,
+			Text:      fmt.Sprintf("<b>Broadcasting…</b>\n<b>Users:</b> %d/%d\n<b>Groups:</b> %d/%d", usersSent+usersFailed, len(users), groupsSent+groupsFailed, len(groups)),
+			ParseMode: telego.ModeHTML,
+			ReplyMarkup: &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{{
+				{Text: "Cancel broadcast", CallbackData: "sudo-bc|cancel|" + token},
+			}}},
+		})
+		if err != nil {
+			logrus.WithError(err).Warn("Failed to update broadcast progress")
+		}
+	}
+	sendToTargets := func(targets []int64, sent, failed *int) {
 		for _, target := range targets {
 			if jobCtx.Err() != nil {
 				break
 			}
-			if _, err := ctx.Bot().SendMessage(jobCtx, &telego.SendMessageParams{
-				ChatID: telegoutil.ID(target), Text: body, Entities: entities,
-			}); err != nil {
-				failed++
-			} else {
-				sent++
+			sendCtx, sendCancel := context.WithTimeout(jobCtx, 30*time.Second)
+			result := make(chan error, 1)
+			go func() {
+				_, err := bot.SendMessage(sendCtx, &telego.SendMessageParams{
+					ChatID: telegoutil.ID(target), Text: body, Entities: entities,
+				})
+				result <- err
+			}()
+			var sendErr error
+			waiting := true
+			for waiting {
+				select {
+				case sendErr = <-result:
+					waiting = false
+				case <-progress.C:
+					updateProgress()
+				case <-jobCtx.Done():
+					sendCancel()
+					return
+				}
 			}
-			time.Sleep(40 * time.Millisecond)
+			sendCancel()
+			if sendErr != nil {
+				*failed++
+			} else {
+				*sent++
+			}
+			throttle := time.NewTimer(40 * time.Millisecond)
+			waiting = true
+			for waiting {
+				select {
+				case <-throttle.C:
+					waiting = false
+				case <-jobCtx.Done():
+					if !throttle.Stop() {
+						select {
+						case <-throttle.C:
+						default:
+						}
+					}
+					return
+				case <-progress.C:
+					updateProgress()
+				}
+			}
 		}
-		return sent, failed
 	}
-	usersSent, usersFailed := sendToTargets(users)
-	groupsSent, groupsFailed := sendToTargets(groups)
+	sendToTargets(users, &usersSent, &usersFailed)
+	sendToTargets(groups, &groupsSent, &groupsFailed)
 	totalSent := usersSent + groupsSent
 	status := "Completed"
 	if jobCtx.Err() != nil {
 		status = "Canceled"
 	}
-	_, err = ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
-		ChatID: telegoutil.ID(callbackMessage.Chat.ID), MessageID: callbackMessage.MessageID,
+	_, err := bot.EditMessageText(context.Background(), &telego.EditMessageTextParams{
+		ChatID: telegoutil.ID(chatID), MessageID: messageID,
 		Text: fmt.Sprintf(
 			"<b>%s</b>\n<b>Users:</b> %d/%d\n<b>Groups:</b> %d/%d\n<b>Total successful sends:</b> %d\n<b>Users failed:</b> %d/%d\n<b>Groups failed:</b> %d/%d\n<b>Total time:</b> %s",
 			status, usersSent, len(users), groupsSent, len(groups), totalSent,
 			usersFailed, len(users), groupsFailed, len(groups), time.Since(started).Round(time.Millisecond),
 		),
-		ParseMode: telego.ModeHTML, ReplyMarkup: &telego.InlineKeyboardMarkup{},
+		ParseMode: telego.ModeHTML, ReplyMarkup: &telego.InlineKeyboardMarkup{InlineKeyboard: [][]telego.InlineKeyboardButton{}},
 	})
-	return err
+	if err != nil {
+		logrus.WithError(err).Error("Failed to finalize broadcast")
+	}
 }
