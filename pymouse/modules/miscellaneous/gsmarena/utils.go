@@ -548,7 +548,10 @@ var formattedSpecSections = []formattedSpecSection{
 	{title: "sound", fields: []formattedSpecField{{category: "Sound", attrs: []string{"Loudspeaker", "3.5mm jack"}}}},
 	{title: "comms", fields: []formattedSpecField{{category: "Comms", attrs: []string{"WLAN", "Bluetooth", "Positioning", "NFC", "Radio", "USB"}}}},
 	{title: "battery", fields: []formattedSpecField{{category: "Battery", attrs: []string{"Type", "Charging", "Stand-by", "Talk time", "Music play"}}}},
-	{title: "features", fields: []formattedSpecField{{category: "Features", attrs: []string{"Sensors", "Other"}}}},
+	{title: "features", fields: []formattedSpecField{
+		{category: "Features", attrs: []string{"Sensors", "Other"}},
+		{category: "Our Tests", attrs: []string{"Performance"}, label: "performance"},
+	}},
 }
 
 func findDeviceSpec(details []models.DevicePhoneDetail, category string, attrs []string) []models.DeviceSpecification {
