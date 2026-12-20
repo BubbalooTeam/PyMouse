@@ -2,6 +2,7 @@ package repositories
 
 import (
 	"context"
+	"regexp"
 	"sync"
 	"time"
 
@@ -16,6 +17,16 @@ import (
 const deviceCatalogID = "gsmarena"
 
 var deviceCatalogMergeMu sync.Mutex
+var deviceNumericID = regexp.MustCompile(`-(\d+)$`)
+
+// deviceIdentity uses GSMArena's numeric ID when present. The slug can vary
+// between autocomplete and catalog listings for the same phone.
+func deviceIdentity(deviceID string) string {
+	if match := deviceNumericID.FindStringSubmatch(deviceID); len(match) == 2 {
+		return "gsmarena:" + match[1]
+	}
+	return deviceID
+}
 
 func GetAllDevices() ([]models.DeviceSearchResult, time.Time, bool) {
 	var catalog models.DeviceDatabase
@@ -179,17 +190,30 @@ func mergeAllDevicesWithCheckpoint(
 	hasNew := false
 	newDevices := 0
 	for _, device := range catalog.AllDevices {
-		if _, exists := indexes[device.ID]; exists {
+		if device.ID == "" {
+			changed = true
 			continue
 		}
-		indexes[device.ID] = len(merged)
+		identity := deviceIdentity(device.ID)
+		if index, exists := indexes[identity]; exists {
+			// Keep the later catalog record. Scraped listing records follow the
+			// initial autocomplete snapshot and carry canonical IDs and images.
+			if merged[index] != device {
+				changed = true
+			}
+			merged[index] = device
+			changed = true
+			continue
+		}
+		indexes[identity] = len(merged)
 		merged = append(merged, device)
 	}
 	for _, device := range devices {
 		if device.ID == "" {
 			continue
 		}
-		if index, exists := indexes[device.ID]; exists {
+		identity := deviceIdentity(device.ID)
+		if index, exists := indexes[identity]; exists {
 			if merged[index] != device {
 				changed = true
 			}
@@ -198,7 +222,7 @@ func mergeAllDevicesWithCheckpoint(
 			changed = true
 			hasNew = true
 			newDevices++
-			indexes[device.ID] = len(merged)
+			indexes[identity] = len(merged)
 			merged = append(merged, device)
 		}
 	}
