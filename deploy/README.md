@@ -21,8 +21,7 @@ takes seconds and has real advantages over pulling a remote binary:
 - The running binary is guaranteed to match the checked-out commit.
 - One fewer moving part (no network, no asset naming, no CI timing).
 
-The YouTube extractor requires `yt-dlp` with the default extras, Deno, `ffmpeg`, and `ffprobe` on the server.
-The deploy script installs or updates these dependencies through `pipx` and `apt-get`, then checks them before replacing the running binary.
+The deploy script validates the required `.env` values, fills in missing card fonts when possible, and installs or updates the YouTube dependencies (`yt-dlp` with default extras, Deno, `ffmpeg`, and `ffprobe`) through `pipx` and `apt-get` before replacing the running binary.
 
 The CI (`.github/workflows/build.yml`) still publishes a **permanent GitHub
 Release** on every push to `PyMouse`, so `deploy-release.sh` is available for
@@ -87,9 +86,9 @@ git pull                              # get the new source
 scripts/deploy.sh                     # build + install + restart
 ```
 
-`deploy.sh` drops the Go build cache (keeping the module cache, so no
-re-download), builds `bin/PyMouse` with `CGO_ENABLED=0 -trimpath -ldflags=-s`,
-and restarts the service.
+`deploy.sh` prepares the runtime configuration and assets, drops the Go build
+cache (keeping the module cache, so no re-download), builds `bin/PyMouse` with
+`CGO_ENABLED=0 -trimpath -ldflags=-s`, and restarts the service.
 
 ### From a release (rollback / no-toolchain)
 
