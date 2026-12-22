@@ -507,8 +507,23 @@ func YouTubeACallHandler(ctx *telegohandler.Context, update telego.Update) error
 			utils.TimeFormatter(float64(callbackInfo.VideoDuration)),
 		)
 
+		thumbnail, err := openYouTubeThumbnail(callbackInfo.VideoID)
+		if err != nil {
+			logrus.Errorf("Failed to prepare YouTube thumbnail: %v", err)
+		}
+		if thumbnail != nil {
+			defer func() {
+				thumbnail.Close()
+				os.Remove(thumbnail.Name())
+			}()
+		}
+		var thumbnailInput *telego.InputFile
+		if thumbnail != nil {
+			thumbnailInput = &telego.InputFile{File: thumbnail}
+		}
+
 		if strings.Contains(mediaType, "a") {
-			bot.EditMessageMedia(
+			_, err = bot.EditMessageMedia(
 				ctx,
 				&telego.EditMessageMediaParams{
 					ChatID:    telegoutil.ID(update.CallbackQuery.Message.GetChat().ID),
@@ -522,9 +537,7 @@ func YouTubeACallHandler(ctx *telegohandler.Context, update telego.Update) error
 						ParseMode: "HTML",
 						Duration:  int(callbackInfo.VideoDuration),
 						Performer: callbackInfo.VideoChannel,
-						Thumbnail: &telego.InputFile{
-							URL: callbackInfo.VideoThumbnail,
-						},
+						Thumbnail: thumbnailInput,
 					},
 					ReplyMarkup: &telego.InlineKeyboardMarkup{
 						InlineKeyboard: keyboard,
@@ -532,7 +545,7 @@ func YouTubeACallHandler(ctx *telegohandler.Context, update telego.Update) error
 				},
 			)
 		} else {
-			bot.EditMessageMedia(
+			_, err = bot.EditMessageMedia(
 				ctx,
 				&telego.EditMessageMediaParams{
 					ChatID:    telegoutil.ID(update.CallbackQuery.Message.GetChat().ID),
@@ -545,15 +558,16 @@ func YouTubeACallHandler(ctx *telegohandler.Context, update telego.Update) error
 						Caption:   outText,
 						ParseMode: "HTML",
 						Duration:  int(callbackInfo.VideoDuration),
-						Thumbnail: &telego.InputFile{
-							URL: callbackInfo.VideoThumbnail,
-						},
+						Thumbnail: thumbnailInput,
 					},
 					ReplyMarkup: &telego.InlineKeyboardMarkup{
 						InlineKeyboard: keyboard,
 					},
 				},
 			)
+		}
+		if err != nil {
+			logrus.Errorf("Failed to send downloaded YouTube media: %v", err)
 		}
 	}
 	return nil

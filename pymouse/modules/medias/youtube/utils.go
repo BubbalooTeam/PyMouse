@@ -3,6 +3,7 @@ package youtube
 import (
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -126,6 +127,48 @@ func GetThumbURL(VideoID string) (ThumbURL string) {
 		}
 	}
 	return ThumbURL
+}
+
+// openYouTubeThumbnail downloads a small JPEG that Telegram can attach to an
+// uploaded audio or video. Telegram ignores thumbnail URLs and only accepts a
+// newly uploaded file for this field.
+func openYouTubeThumbnail(videoID string) (*os.File, error) {
+	url := fmt.Sprintf("https://i.ytimg.com/vi/%s/default.jpg", videoID)
+	response, err := rapidhttp.Request(rapidhttp.GetHTTPClient(), rapidhttp.HTTPStruct{
+		Method: "GET",
+		URL:    url,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("download YouTube thumbnail: %w", err)
+	}
+	defer response.Body.Close()
+	if response.StatusCode != 200 {
+		return nil, fmt.Errorf("download YouTube thumbnail: HTTP %d", response.StatusCode)
+	}
+
+	file, err := os.CreateTemp("", "pymouse-ytdl-thumbnail-*.jpg")
+	if err != nil {
+		return nil, fmt.Errorf("create YouTube thumbnail file: %w", err)
+	}
+	if _, err := io.Copy(file, io.LimitReader(response.Body, 200*1024+1)); err != nil {
+		file.Close()
+		os.Remove(file.Name())
+		return nil, fmt.Errorf("save YouTube thumbnail: %w", err)
+	}
+	if info, err := file.Stat(); err != nil || info.Size() > 200*1024 {
+		file.Close()
+		os.Remove(file.Name())
+		if err != nil {
+			return nil, fmt.Errorf("inspect YouTube thumbnail: %w", err)
+		}
+		return nil, fmt.Errorf("YouTube thumbnail exceeds Telegram's 200 KB limit")
+	}
+	if _, err := file.Seek(0, io.SeekStart); err != nil {
+		file.Close()
+		os.Remove(file.Name())
+		return nil, fmt.Errorf("rewind YouTube thumbnail: %w", err)
+	}
+	return file, nil
 }
 
 func GetVideoInformations(
