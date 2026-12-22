@@ -240,7 +240,7 @@ func matchesDeviceName(name, query string, terms []string) bool {
 	for _, term := range terms {
 		found := false
 		for _, token := range nameTokens {
-			if token == term {
+			if deviceNameTokensMatch(token, term) {
 				found = true
 				break
 			}
@@ -250,6 +250,16 @@ func matchesDeviceName(name, query string, terms []string) bool {
 		}
 	}
 	return len(terms) > 0
+}
+
+func deviceNameTokensMatch(nameToken, queryToken string) bool {
+	if nameToken == queryToken {
+		return true
+	}
+	// Motorola is commonly referred to as Moto in searches, while GSMArena
+	// lists the brand under its full name.
+	return (nameToken == "motorola" && queryToken == "moto") ||
+		(nameToken == "moto" && queryToken == "motorola")
 }
 
 func queryHasAttachedSuffix(nameTokens, queryTokens []string, start, matched int) bool {
@@ -268,7 +278,7 @@ func deviceSearchScore(name string, terms []string) int {
 		best := 1000
 		for _, token := range nameTokens {
 			switch {
-			case token == term:
+			case deviceNameTokensMatch(token, term):
 				best = 0
 			case strings.HasPrefix(token, term):
 				if penalty := 10 + len(token) - len(term); penalty < best {
