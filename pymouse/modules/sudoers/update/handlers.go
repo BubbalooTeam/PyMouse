@@ -69,6 +69,9 @@ func Handler(ctx *telegohandler.Context, update telego.Update) error {
 	}
 	deployOutput, err := runCommand(ctx, workdir, "bash", filepath.Join(workdir, "scripts/deploy.sh"))
 	if err != nil {
+		if isExpectedServiceRestart(deployOutput, err) {
+			return nil
+		}
 		result := fmt.Sprintf("%s\n%s\n%s", pullOutput, deployOutput, err)
 		_, editErr := ctx.Bot().EditMessageText(ctx, &telego.EditMessageTextParams{
 			ChatID: telegoutil.ID(msg.Chat.ID), MessageID: status.MessageID,

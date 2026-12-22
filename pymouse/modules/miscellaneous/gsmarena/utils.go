@@ -238,14 +238,7 @@ func matchesDeviceName(name, query string, terms []string) bool {
 		}
 	}
 	for _, term := range terms {
-		found := false
-		for _, token := range nameTokens {
-			if deviceNameTokensMatch(token, term) {
-				found = true
-				break
-			}
-		}
-		if !found {
+		if !deviceNameTermMatches(nameTokens, term) {
 			return false
 		}
 	}
@@ -260,6 +253,42 @@ func deviceNameTokensMatch(nameToken, queryToken string) bool {
 	// lists the brand under its full name.
 	return (nameToken == "motorola" && queryToken == "moto") ||
 		(nameToken == "moto" && queryToken == "motorola")
+}
+
+func deviceNameTermMatches(nameTokens []string, queryTerm string) bool {
+	for start := range nameTokens {
+		joined := []string{""}
+		for end := start; end < len(nameTokens); end++ {
+			variants := deviceNameTokenVariants(nameTokens[end])
+			next := make([]string, 0, len(joined)*len(variants))
+			for _, prefix := range joined {
+				for _, variant := range variants {
+					candidate := prefix + variant
+					if candidate == queryTerm {
+						return true
+					}
+					if len(candidate) < len(queryTerm) {
+						next = append(next, candidate)
+					}
+				}
+			}
+			if len(next) == 0 {
+				break
+			}
+			joined = next
+		}
+	}
+	return false
+}
+
+func deviceNameTokenVariants(token string) []string {
+	if token == "motorola" {
+		return []string{"motorola", "moto"}
+	}
+	if token == "moto" {
+		return []string{"moto", "motorola"}
+	}
+	return []string{token}
 }
 
 func queryHasAttachedSuffix(nameTokens, queryTokens []string, start, matched int) bool {
@@ -289,6 +318,9 @@ func deviceSearchScore(name string, terms []string) int {
 					best = 100
 				}
 			}
+		}
+		if best > 1 && deviceNameTermMatches(nameTokens, term) {
+			best = 1
 		}
 		score += best
 	}

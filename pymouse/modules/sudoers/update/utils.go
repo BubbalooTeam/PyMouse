@@ -2,9 +2,11 @@ package update
 
 import (
 	"context"
+	"errors"
 	"html"
 	"os/exec"
 	"strings"
+	"syscall"
 	"unicode/utf16"
 )
 
@@ -34,4 +36,18 @@ func problemText(result string) string {
 		result = "…(output truncated)\n" + string(runes[start:])
 	}
 	return "<b>An error occurred while updating!</b>\n\n<code>" + html.EscapeString(result) + "</code>"
+}
+
+func isExpectedServiceRestart(output string, err error) bool {
+	if err == nil || !strings.Contains(output, "==> Restarting pymouse.service") {
+		return false
+	}
+
+	var exitErr *exec.ExitError
+	if !errors.As(err, &exitErr) {
+		return false
+	}
+
+	status, ok := exitErr.Sys().(syscall.WaitStatus)
+	return ok && status.Signaled() && status.Signal() == syscall.SIGTERM
 }
