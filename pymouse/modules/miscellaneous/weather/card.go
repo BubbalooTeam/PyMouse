@@ -135,6 +135,7 @@ type card struct {
 	W, H  float64
 	fonts *cardFonts
 	rain  int     // rainNone, rainLight, rainModerate or rainStorm
+	snow  int     // snowNone, snowLight, snowModerate or snowHeavy
 	cover float64 // 0 clear sky .. 1 overcast
 	err   error
 }
@@ -440,8 +441,9 @@ func (c *card) drawSky(sky SkyState, cond condKind, opacityMul float64, temperat
 	if !cond.precipitating() {
 		x, y := celestialPosition(sky.Frac)
 		if sky.IsDay {
-			x, y = solarScreenPosition(sky)
-			c.celestialBody(x, y, 20, sunAlpha(sky.Altitude)*opacityMul, false)
+			if x, y, visible := solarScreenPosition(sky); visible {
+				c.celestialBody(x, y, 20, sunAlpha(sky.Altitude)*opacityMul, false)
+			}
 		} else {
 			a := 0.32
 			if cond == condCloudy {
@@ -565,7 +567,10 @@ func (c *card) drawTwilightGlow(sky SkyState, cond condKind) {
 	if strength <= 0 {
 		return
 	}
-	x, y := solarScreenPosition(sky)
+	x, y, visible := solarScreenPosition(sky)
+	if !visible {
+		return
+	}
 	y = math.Min(135, y+18)
 	a := func(v float64) uint8 { return uint8(v * strength) }
 	g := gg.NewRadialGradient(c.s(x), c.s(y), 0, c.s(x), c.s(y), c.s(270))
@@ -629,7 +634,10 @@ func (c *card) drawClouds(sky SkyState) {
 	overcast := c.cover >= 1
 	day := clamp01((sky.Altitude + 6) / 18)
 	dusk := twilight(sky.Altitude)
-	sx, sy := solarScreenPosition(sky)
+	sx, sy, sunVisible := solarScreenPosition(sky)
+	if !sunVisible {
+		sx, sy = -10000, -10000 // no local sunset glow when the sun is behind the camera
+	}
 
 	light, shade := hexRGB("#B4C6E2"), hexRGB("#6F89B4")
 	if overcast {
@@ -689,18 +697,26 @@ func (c *card) drawClouds(sky SkyState) {
 	c.dc.DrawImage(big, 0, 0)
 }
 
-// solarScreenPosition moves the sun across the card with the clock: it rises on
-// the left (east), is highest at midday and sets on the right (west). Without
-// sunrise and sunset times it falls back to the azimuth.
-func solarScreenPosition(sky SkyState) (x, y float64) {
-	day := sky.Sunset.Sub(sky.Sunrise)
-	if sky.Now.IsZero() || sky.Sunrise.IsZero() || day <= 0 {
-		x = 300 - 100*math.Sin(rad(sky.Azimuth))
-		y = 100 - math.Max(-2, math.Min(72, sky.Altitude))*0.9
-		return x, y
+// solarScreenPosition projects the astronomical sun direction through the same
+// pinhole camera used by the 3D street. The camera looks along +Z (north in the
+// scene's current compass convention), +X points east/right, and the horizon
+// is the camera's vanishing line at camY. A sun behind the camera must not be
+// folded back onto the visible sky: doing so makes the disk disagree with the
+// direction that lights the houses.
+func solarScreenPosition(sky SkyState) (x, y float64, visible bool) {
+	az := rad(sky.Azimuth - cameraAzimuth)
+	alt := rad(sky.Altitude)
+	forward := math.Cos(az)
+	right := math.Sin(az)
+	// A small positive epsilon avoids an enormous projection at the exact
+	// edge of the camera frustum. Behind-camera directions are genuinely
+	// outside this view and are intentionally not rendered.
+	if forward <= 0.015 || sky.Altitude < -0.833 {
+		return 0, 0, false
 	}
-	f := clamp01(float64(sky.Now.Sub(sky.Sunrise)) / float64(day))
-	return 110 + 380*f, 108 - 78*math.Sin(math.Pi*f)
+	x = camX + camF*(right/forward)
+	y = camY - camF*(math.Tan(alt)/forward)
+	return x, y, x >= -40 && x <= cardW+40 && y >= -80 && y <= 190
 }
 
 func mixLamp(a, b color.NRGBA, t float64) color.NRGBA {
@@ -750,13 +766,17 @@ func streetLampState(sky SkyState, index int) (level, white float64) {
 // Units are metres: X grows to the right, Y up, Z away from the viewer.
 
 const (
-	camX    = 300.0 // vanishing point, in card design units
-	camY    = 137.0
-	camF    = 300.0 // focal length, design units
-	camH    = 4.5   // eye height
-	zNear   = 7.0
-	zFar    = 120.0
-	facadeX = 9.0
+	camX = 300.0 // vanishing point, in card design units
+	camY = 137.0
+	camF = 300.0 // focal length, design units
+	camH = 4.5   // eye height
+	// Bearing of the street camera, clockwise from true north. The scene's
+	// current +Z-forward convention points north; change this only if the
+	// rendered street is intentionally oriented toward another compass bearing.
+	cameraAzimuth = 0.0
+	zNear         = 7.0
+	zFar          = 120.0
+	facadeX       = 9.0
 
 	// Brightness of houses and road; lower values let the text stand out more.
 	// The sky never shows through them.
@@ -781,6 +801,7 @@ type scene struct {
 	dc      *gg.Context
 	lights  *gg.Context // lamp light, composited after the street is faded
 	rain    int
+	snow    int
 	S       float64
 	sky     SkyState
 	day     float64 // 0 night .. 1 full daylight
@@ -1095,9 +1116,18 @@ func (s *scene) drawHouse(h house) {
 	// Wrought iron balcony on some upper floors.
 	if h.seed%3 != 0 && h.z0 < 45 {
 		za, zb := h.z0+0.5, h.z1-0.5
-		out := sd * (h.x - 0.65)
-		s.poly(color.NRGBA{10, 8, 16, 80}, h.facadeQuad(za, zb, 2.95, 3.3, 0.03)...)
-		s.poly(s.lit(color.NRGBA{190, 180, 166, 255}, v3{0, -1, 0}, zm), v3{inner, 3.33, za}, v3{out, 3.36, za}, v3{out, 3.36, zb}, v3{inner, 3.33, zb})
+		out := sd * (h.x - 0.82)
+		deckTop, deckBottom := 3.38, 3.18
+		deck := s.lit(color.NRGBA{190, 180, 166, 255}, v3{0, 1, 0}, zm)
+		fascia := s.lit(color.NRGBA{112, 103, 96, 255}, nStreet, zm)
+		// Solid balcony floor, projecting slab and two visible thickness faces.
+		s.poly(deck, v3{inner, deckTop, za - 0.12}, v3{out, deckTop, za - 0.12}, v3{out, deckTop, zb + 0.12}, v3{inner, deckTop, zb + 0.12})
+		s.poly(fascia, v3{out, deckBottom, za - 0.12}, v3{out, deckTop, za - 0.12}, v3{out, deckTop, zb + 0.12}, v3{out, deckBottom, zb + 0.12})
+		s.poly(s.lit(color.NRGBA{150, 140, 130, 255}, v3{0, 0, -1}, zm), v3{inner, deckBottom, za - 0.12}, v3{out, deckBottom, za - 0.12}, v3{out, deckTop, za - 0.12}, v3{inner, deckTop, za - 0.12})
+		for _, z := range []float64{za + 0.12, zb - 0.12} {
+			s.poly(fascia, v3{out, 0.15, z}, v3{out + sd*0.12, 0.15, z}, v3{out + sd*0.12, deckBottom, z}, v3{out, deckBottom, z})
+			s.line3(s.lit(color.NRGBA{190, 180, 166, 255}, nStreet, zm), 0.12, v3{out, deckBottom, z}, v3{out, 4.25, z})
+		}
 		s.poly(s.lit(color.NRGBA{214, 204, 188, 255}, nStreet, zm), h.facadeQuad(za, zb, 3.36, 3.5, 0.65)...)
 		iron := s.lit(color.NRGBA{46, 44, 52, 255}, nStreet, zm)
 		for z := za; z <= zb; z += 0.22 {
@@ -1187,37 +1217,303 @@ func (s *scene) drawOpenings(h house) {
 
 // ------------------------------------------------------------ horizon ----
 
-// drawHorizon closes the vanishing point with hills, trees and a small church.
+// drawHorizon closes the vanishing point with hills, trees and a 3D cathedral.
 func (s *scene) drawHorizon() {
 	up := v3{0, 0, -1}
 	hill := mixLamp(s.lit(color.NRGBA{74, 112, 82, 255}, up, 0), s.haze, 0.45)
 	s.poly2(hill, v2{150, 152}, v2{175, 133}, v2{220, 122}, v2{262, 131}, v2{300, 124}, v2{345, 117}, v2{392, 130}, v2{425, 126}, v2{455, 152})
 
-	wall := s.lit(color.NRGBA{238, 230, 212, 255}, up, 60)
-	roof := s.lit(color.NRGBA{158, 72, 52, 255}, up, 60)
-	dark := s.lit(color.NRGBA{70, 58, 62, 255}, up, 60)
-	box := func(col color.NRGBA, x0, y0, x1, y1 float64) {
-		s.poly2(col, v2{x0, y0}, v2{x1, y0}, v2{x1, y1}, v2{x0, y1})
-	}
-	// Nave, gable and bell tower.
-	box(wall, 290, 128, 309, 147)
-	s.poly2(roof, v2{288, 128}, v2{299.5, 119}, v2{311, 128})
-	box(wall, 309, 113, 317, 147)
-	s.poly2(roof, v2{307.5, 113}, v2{313, 103}, v2{318.5, 113})
-	s.line(dark, 0.7, v2{313, 103}, v2{313, 98})
-	s.line(dark, 0.7, v2{311.4, 99.6}, v2{314.6, 99.6})
-	box(dark, 297, 137, 302, 147)
-	box(dark, 311.4, 117, 314.6, 122)
+	// The distant skyline is built from actual world-space faces so its walls,
+	// roof planes, bell tower and openings respond to the same sun as the houses.
+	s.drawChurch(v3{-1.0, 0, 44}, 10.5, 8.8, 5.2)
+	s.drawCellTower(v3{5.8, 0, 51}, 15.0)
 
-	leaf := mixLamp(s.lit(color.NRGBA{58, 108, 66, 255}, up, 30), s.haze, 0.15)
-	for i := 0; i < 26; i++ {
-		x := 262 + 76*float64(i)/25
-		if x > 284 && x < 320 {
+	// Background vegetation: trunks and tapered, layered crowns are 3D too.
+	for i := 0; i < 15; i++ {
+		x := -13.0 + float64(i)*1.85
+		if x > -4.2 && x < 4.5 {
 			continue
 		}
-		s.dc.SetColor(leaf)
-		s.dc.DrawCircle(x*s.S, (140+4*noise(i, 9))*s.S, (3.5+3*noise(i, 3))*s.S)
-		s.dc.Fill()
+		z := 49.0 + 5.0*noise(i, 31)
+		h := 3.0 + 2.4*noise(i, 32)
+		trunk := s.lit(color.NRGBA{91, 67, 48, 255}, v3{1, 0, 0}, z)
+		s.line3(trunk, 0.20, v3{x, 0, z}, v3{x, h * 0.62, z})
+		for layer := 0; layer < 3; layer++ {
+			y := h * (0.42 + 0.19*float64(layer))
+			r := (1.35 - 0.22*float64(layer)) * (0.75 + 0.4*noise(i, layer+41))
+			leaf := s.lit(mixLamp(color.NRGBA{43, 91, 53, 255}, color.NRGBA{83, 126, 66, 255}, noise(i, layer+50)), v3{0.1, 0.9, -0.2}, z)
+			s.poly(leaf, v3{x - r, y, z}, v3{x, y + r*1.45, z}, v3{x + r, y, z}, v3{x, y - r*0.45, z})
+		}
+	}
+}
+
+// drawChurch creates a compact, perspective-projected church with a nave,
+// pitched roof, front gable, bell tower, buttresses and recessed openings.
+// churchLit applies directional sunlight more strongly than the generic scene
+// material shader. This prevents the cathedral's large ambient fill from
+// making every wall look sunlit even while its cast shadow is visible nearby.
+func (s *scene) churchLit(base color.NRGBA, normal v3, z float64) color.NRGBA {
+	c := s.lit(base, normal, z)
+	if !s.sky.IsDay || s.direct <= 0.025 {
+		return c
+	}
+	nLen := math.Sqrt(normal.x*normal.x + normal.y*normal.y + normal.z*normal.z)
+	if nLen < 1e-9 {
+		return c
+	}
+	dot := (normal.x*s.sun.x + normal.y*s.sun.y + normal.z*s.sun.z) / nLen
+	// A face turned away from the sun receives only bounced/ambient light.
+	// Smooth the terminator to avoid a harsh binary switch between polygons.
+	directFacing := clamp01((dot + 0.10) / 0.62)
+	factor := 0.48 + 0.52*directFacing
+	scale := func(v uint8) uint8 { return uint8(math.Max(0, math.Min(255, float64(v)*factor))) }
+	c.R, c.G, c.B = scale(c.R), scale(c.G), scale(c.B)
+	return c
+}
+
+func (s *scene) drawChurch(origin v3, width, length, wallH float64) {
+	// Reinterpret the skyline church as the Neo-Romanesque Cathedral of
+	// Santo Antonio in Piracicaba: a symmetrical facade, twin towers,
+	// round-arched portals and a central rose window.
+	x0, x1 := origin.x-width/2, origin.x+width/2
+	z0, z1 := origin.z, origin.z+length
+	cx := (x0 + x1) / 2
+	ridge := wallH + 1.75
+
+	limestone := color.NRGBA{222, 215, 198, 255}
+	stoneLight := color.NRGBA{239, 231, 213, 255}
+	stoneShadow := color.NRGBA{170, 161, 145, 255}
+	roofTile := color.NRGBA{139, 66, 54, 255}
+	roofDark := color.NRGBA{105, 48, 43, 255}
+	dark := color.NRGBA{38, 39, 45, 255}
+	metal := color.NRGBA{190, 166, 119, 255}
+
+	// Main nave: side walls, rear wall and front gable are independent faces.
+	s.poly(s.churchLit(limestone, v3{1, 0, 0}, (z0+z1)/2),
+		v3{x1, 0, z0}, v3{x1, wallH, z0}, v3{x1, wallH, z1}, v3{x1, 0, z1})
+	s.poly(s.churchLit(stoneShadow, v3{0, 0, 1}, z1),
+		v3{x0, 0, z1}, v3{x1, 0, z1}, v3{x1, wallH, z1},
+		v3{cx, ridge, z1}, v3{x0, wallH, z1})
+	s.poly(s.churchLit(limestone, v3{0, 0, -1}, z0),
+		v3{x0, 0, z0}, v3{x0, wallH, z0}, v3{cx, ridge, z0},
+		v3{x1, wallH, z0}, v3{x1, 0, z0})
+
+	// Two roof planes with visible eaves and a continuous ridge.
+	s.poly(s.churchLit(roofTile, v3{-0.55, 0.82, -0.1}, z0),
+		v3{x0 - 0.38, wallH, z0 - 0.22}, v3{cx, ridge, z0 - 0.22},
+		v3{cx, ridge, z1 + 0.22}, v3{x0 - 0.38, wallH, z1 + 0.22})
+	s.poly(s.churchLit(roofDark, v3{0.55, 0.82, -0.1}, z0),
+		v3{cx, ridge, z0 - 0.22}, v3{x1 + 0.38, wallH, z0 - 0.22},
+		v3{x1 + 0.38, wallH, z1 + 0.22}, v3{cx, ridge, z1 + 0.22})
+
+	// Horizontal string courses and corner pilasters give the facade depth.
+	frontN := v3{0, 0, -1}
+	for _, x := range []float64{x0 + 0.22, x1 - 0.22} {
+		s.poly(s.churchLit(stoneLight, frontN, z0),
+			v3{x - 0.12, 0, z0 - 0.10}, v3{x + 0.12, 0, z0 - 0.10},
+			v3{x + 0.12, wallH, z0 - 0.10}, v3{x - 0.12, wallH, z0 - 0.10})
+	}
+	for _, y := range []float64{1.0, wallH - 0.28} {
+		s.poly(s.churchLit(stoneLight, frontN, z0-0.1),
+			v3{x0 + 0.1, y, z0 - 0.12}, v3{x1 - 0.1, y, z0 - 0.12},
+			v3{x1 - 0.1, y + 0.16, z0 - 0.12}, v3{x0 + 0.1, y + 0.16, z0 - 0.12})
+	}
+
+	// Do not paint a projected tower silhouette over the facade here. The
+	// previous flat polygon could extend beyond the nave gable and become a
+	// dark shape in the sky around both towers. The tower geometry itself
+	// already provides the correct occlusion at this distant scale.
+
+	// Three recessed round-arched portals. The polygonal arch is deliberately
+	// faceted at this distant scale but remains a true projected 3D opening.
+	drawArch := func(xc, yBase, w, h float64, door bool) {
+		z := z0 - 0.16
+		r := w / 2
+		pts := []v3{
+			{xc - r, yBase, z}, {xc - r, yBase + h*0.68, z},
+			{xc - r*0.86, yBase + h*0.84, z}, {xc - r*0.5, yBase + h*0.96, z},
+			{xc, yBase + h, z}, {xc + r*0.5, yBase + h*0.96, z},
+			{xc + r*0.86, yBase + h*0.84, z}, {xc + r, yBase + h*0.68, z},
+			{xc + r, yBase, z},
+		}
+		s.poly(s.churchLit(stoneLight, frontN, z0),
+			v3{xc - r - 0.13, yBase - 0.10, z + 0.035}, v3{xc - r - 0.13, yBase + h*0.68, z + 0.035},
+			v3{xc - r*0.9, yBase + h*0.88, z + 0.035}, v3{xc, yBase + h + 0.13, z + 0.035},
+			v3{xc + r*0.9, yBase + h*0.88, z + 0.035}, v3{xc + r + 0.13, yBase + h*0.68, z + 0.035},
+			v3{xc + r + 0.13, yBase - 0.10, z + 0.035})
+		s.poly(s.churchLit(dark, frontN, z), pts...)
+		if door {
+			s.poly(s.churchLit(color.NRGBA{105, 69, 49, 255}, frontN, z),
+				v3{xc - r + 0.12, yBase, z - 0.015}, v3{xc - r + 0.12, yBase + h*0.67, z - 0.015},
+				v3{xc, yBase + h - 0.12, z - 0.015}, v3{xc + r - 0.12, yBase + h*0.67, z - 0.015},
+				v3{xc + r - 0.12, yBase, z - 0.015})
+		}
+	}
+	drawArch(cx, 0.18, 1.45, 2.65, true)
+	drawArch(cx-2.45, 0.18, 1.05, 2.2, false)
+	drawArch(cx+2.45, 0.18, 1.05, 2.2, false)
+
+	// Central rose window: concentric stone rings and radial tracery.
+	roseCenter := project(v3{cx, wallH * 0.66, z0 - 0.19})
+	roseR := camF * 0.78 / z0
+	s.dc.SetColor(s.churchLit(stoneLight, frontN, z0))
+	s.dc.DrawCircle(roseCenter.x*s.S, roseCenter.y*s.S, roseR*s.S)
+	s.dc.Fill()
+	s.dc.SetColor(s.churchLit(color.NRGBA{74, 91, 111, 255}, frontN, z0))
+	s.dc.DrawCircle(roseCenter.x*s.S, roseCenter.y*s.S, roseR*0.78*s.S)
+	s.dc.Fill()
+	s.dc.SetColor(s.churchLit(metal, frontN, z0))
+	s.dc.SetLineWidth(0.55 * s.S)
+	for i := 0; i < 8; i++ {
+		a := 2 * math.Pi * float64(i) / 8
+		s.dc.DrawLine(roseCenter.x*s.S, roseCenter.y*s.S,
+			(roseCenter.x+math.Cos(a)*roseR*0.72)*s.S,
+			(roseCenter.y+math.Sin(a)*roseR*0.72)*s.S)
+	}
+	s.dc.Stroke()
+
+	// Twin square bell towers, symmetrically flanking the nave. Each has
+	// separate front/side walls, belfry apertures, cornices, pyramidal roof
+	// planes and a metal finial/cross.
+	towerW := 2.05
+	towerBase := wallH - 0.15
+	towerTop := wallH + 3.55
+	towerCenters := []float64{x0 + 1.18, x1 - 1.18}
+	for ti, tx := range towerCenters {
+		tx0, tx1 := tx-towerW/2, tx+towerW/2
+		frontZ := z0 - 0.30
+		sideNormal := v3{1, 0, 0}
+		// Side volume and front plane.
+		s.poly(s.churchLit(stoneShadow, sideNormal, z0),
+			v3{tx1, 0, frontZ}, v3{tx1, towerTop, frontZ},
+			v3{tx1, towerTop, z0 + 1.65}, v3{tx1, 0, z0 + 1.65})
+		s.poly(s.churchLit(stoneLight, frontN, frontZ),
+			v3{tx0, 0, frontZ}, v3{tx0, towerTop, frontZ},
+			v3{tx1, towerTop, frontZ}, v3{tx1, 0, frontZ})
+		// Tower base and upper cornices project beyond the wall.
+		for _, y := range []float64{towerBase, wallH + 1.55, towerTop - 0.18} {
+			s.poly(s.churchLit(stoneLight, frontN, frontZ-0.05),
+				v3{tx0 - 0.13, y, frontZ - 0.05}, v3{tx1 + 0.13, y, frontZ - 0.05},
+				v3{tx1 + 0.13, y + 0.14, frontZ - 0.05}, v3{tx0 - 0.13, y + 0.14, frontZ - 0.05})
+		}
+		// Tall recessed belfry arch.
+		drawTowerArch := func(y0, h float64) {
+			w := 0.82
+			z := frontZ - 0.075
+			s.poly(s.churchLit(dark, frontN, z),
+				v3{tx - w/2, y0, z}, v3{tx - w/2, y0 + h*0.65, z},
+				v3{tx - w*0.35, y0 + h*0.86, z}, v3{tx, y0 + h, z},
+				v3{tx + w*0.35, y0 + h*0.86, z}, v3{tx + w/2, y0 + h*0.65, z},
+				v3{tx + w/2, y0, z})
+			s.line3(s.churchLit(stoneLight, frontN, z), 0.10,
+				v3{tx - w/2 - 0.10, y0, z - 0.025}, v3{tx - w/2 - 0.10, y0 + h*0.65, z - 0.025})
+			s.line3(s.churchLit(stoneLight, frontN, z), 0.10,
+				v3{tx + w/2 + 0.10, y0, z - 0.025}, v3{tx + w/2 + 0.10, y0 + h*0.65, z - 0.025})
+		}
+		drawTowerArch(wallH+1.72, 1.45)
+
+		// A hypothetical clock face on the left-hand tower, visible from the
+		// street. It is an added design detail, not a claim about the real tower.
+		if ti == 0 {
+			cc := project(v3{tx, wallH + 0.88, frontZ - 0.12})
+			cr := camF * 0.47 / frontZ
+			s.dc.SetColor(s.churchLit(color.NRGBA{235, 228, 209, 255}, frontN, frontZ))
+			s.dc.DrawCircle(cc.x*s.S, cc.y*s.S, cr*s.S)
+			s.dc.Fill()
+			s.dc.SetColor(s.churchLit(color.NRGBA{74, 66, 57, 255}, frontN, frontZ))
+			s.dc.SetLineWidth(0.65 * s.S)
+			s.dc.DrawCircle(cc.x*s.S, cc.y*s.S, cr*0.88*s.S)
+			s.dc.Stroke()
+			for i := 0; i < 12; i++ {
+				a := 2 * math.Pi * float64(i) / 12
+				x1 := cc.x + math.Sin(a)*cr*0.70
+				y1 := cc.y - math.Cos(a)*cr*0.70
+				x2 := cc.x + math.Sin(a)*cr*0.82
+				y2 := cc.y - math.Cos(a)*cr*0.82
+				s.line(color.NRGBA{65, 58, 51, 255}, 0.45, v2{x1, y1}, v2{x2, y2})
+			}
+			// Clock hands: 10:10 for a readable, conventional display.
+			s.line(color.NRGBA{52, 48, 44, 255}, 0.9, cc, v2{cc.x - cr*0.27, cc.y - cr*0.34})
+			s.line(color.NRGBA{52, 48, 44, 255}, 0.7, cc, v2{cc.x + cr*0.38, cc.y - cr*0.18})
+		}
+
+		// Four triangular roof planes form a compact pyramidal cap.
+		apex := v3{tx, towerTop + 1.65, z0 + 0.62}
+		s.poly(s.churchLit(roofTile, v3{-0.55, 0.65, -0.4}, z0),
+			v3{tx0 - 0.20, towerTop, z0 - 0.18}, v3{tx, towerTop, z0 - 0.18},
+			apex)
+		s.poly(s.churchLit(roofDark, v3{0.55, 0.65, -0.4}, z0),
+			v3{tx, towerTop, z0 - 0.18}, v3{tx1 + 0.20, towerTop, z0 - 0.18},
+			apex)
+		s.poly(s.churchLit(roofTile, v3{0, 0.65, 0.7}, z0),
+			v3{tx1 + 0.20, towerTop, z0 - 0.18}, v3{tx1 + 0.20, towerTop, z0 + 1.82},
+			apex)
+		s.poly(s.churchLit(roofDark, v3{0, 0.65, -0.7}, z0),
+			v3{tx1 + 0.20, towerTop, z0 + 1.82}, v3{tx0 - 0.20, towerTop, z0 + 1.82},
+			apex)
+		s.line3(s.churchLit(metal, v3{0, 1, 0}, z0), 0.09,
+			apex, v3{tx, towerTop + 2.45, z0 + 0.62})
+		s.line3(s.churchLit(metal, frontN, z0), 0.08,
+			v3{tx, towerTop + 2.10, z0 + 0.62}, v3{tx, towerTop + 2.75, z0 + 0.62})
+		s.line3(s.churchLit(metal, frontN, z0), 0.07,
+			v3{tx - 0.24, towerTop + 2.50, z0 + 0.62}, v3{tx + 0.24, towerTop + 2.50, z0 + 0.62})
+	}
+
+	// Snow rests on the exposed roof planes and tower caps instead of appearing
+	// only on the street. The translucent layer follows the same 3D planes.
+	if s.snowing {
+		a := uint8(95 + 45*maxInt(1, s.snow))
+		snowCap := color.NRGBA{235, 243, 250, a}
+		s.poly(snowCap,
+			v3{x0 - 0.34, wallH + 0.10, z0 - 0.20},
+			v3{cx, ridge + 0.10, z0 - 0.20},
+			v3{cx, ridge + 0.10, z1 + 0.20},
+			v3{x0 - 0.34, wallH + 0.10, z1 + 0.20})
+		s.poly(snowCap,
+			v3{cx, ridge + 0.10, z0 - 0.20},
+			v3{x1 + 0.34, wallH + 0.10, z0 - 0.20},
+			v3{x1 + 0.34, wallH + 0.10, z1 + 0.20},
+			v3{cx, ridge + 0.10, z1 + 0.20})
+		for _, tx := range towerCenters {
+			s.poly(snowCap,
+				v3{tx - towerW/2 - 0.18, towerTop + 0.025, z0 - 0.16},
+				v3{tx, towerTop + 0.025, z0 - 0.16},
+				v3{tx, towerTop + 0.025, z0 + 0.62})
+		}
+	}
+
+	// A small stone cross crowns the central gable.
+	s.line3(s.churchLit(metal, frontN, z0), 0.10,
+		v3{cx, ridge, z0 - 0.24}, v3{cx, ridge + 1.15, z0 - 0.24})
+	s.line3(s.churchLit(metal, frontN, z0), 0.08,
+		v3{cx - 0.35, ridge + 0.78, z0 - 0.24}, v3{cx + 0.35, ridge + 0.78, z0 - 0.24})
+}
+
+// drawCellTower models a lattice telecom mast with legs, cross-bracing and
+// antenna panels. The geometry is deliberately fine so it reads at distance.
+func (s *scene) drawCellTower(base v3, height float64) {
+	col := s.lit(color.NRGBA{91, 99, 105, 230}, v3{1, 0, 0}, base.z)
+	w := 0.85
+	corners := [4]v3{{base.x - w, 0, base.z}, {base.x + w, 0, base.z}, {base.x + w, 0, base.z + 1.6}, {base.x - w, 0, base.z + 1.6}}
+	for i := range corners {
+		top := corners[i]
+		top.y = height
+		s.line3(col, 0.075, corners[i], top)
+	}
+	for y := 1.0; y < height-0.5; y += 2.1 {
+		t := y / height
+		ww := w*(1-t) + 0.12*t
+		for _, zoff := range []float64{0, 1.6} {
+			s.line3(col, 0.045, v3{base.x - ww, y, base.z + zoff}, v3{base.x + ww, y + 2.1, base.z + zoff})
+			s.line3(col, 0.045, v3{base.x + ww, y, base.z + zoff}, v3{base.x - ww, y + 2.1, base.z + zoff})
+		}
+	}
+	for _, side := range []float64{-1, 1} {
+		x := base.x + side*0.28
+		s.poly(s.lit(color.NRGBA{190, 198, 202, 230}, v3{side, 0, 0}, base.z), v3{x, height * 0.55, base.z + 0.25}, v3{x, height * 0.82, base.z + 0.25}, v3{x, height * 0.82, base.z + 1.25}, v3{x, height * 0.55, base.z + 1.25})
+	}
+	for _, y := range []float64{height * 0.48, height * 0.88} {
+		s.line3(col, 0.07, v3{base.x - 1.15, y, base.z + 0.8}, v3{base.x + 1.15, y, base.z + 0.8})
 	}
 }
 
@@ -1269,6 +1565,35 @@ func (s *scene) drawGround(bottom float64) {
 			s.line3(joint, 0.04, v3{sd * 5.7, 0.02, z}, v3{sd * 10.4, 0.02, z})
 		}
 	}
+	if s.snowing {
+		s.drawSnowAccumulation(zb)
+	}
+}
+
+// drawSnowAccumulation lays snow over the road, gutters and sidewalks. The
+// distant layer is thin; foreground drifts are broader and irregular.
+func (s *scene) drawSnowAccumulation(near float64) {
+	intensity := s.snow
+	if intensity < snowLight {
+		intensity = snowLight
+	}
+	baseAlpha := []uint8{0, 145, 195, 235}[intensity]
+	snow := color.NRGBA{232, 240, 248, baseAlpha}
+	shade := color.NRGBA{190, 207, 224, uint8(90 + 45*intensity)}
+	for z := 8.0; z < 82; z *= 1.075 {
+		depthFade := clamp01((82 - z) / 48)
+		w := 5.25 * (0.78 + 0.22*noise(int(z*3), 5))
+		y := 0.035 + 0.012*noise(int(z*4), 6)
+		s.poly(color.NRGBA{snow.R, snow.G, snow.B, uint8(float64(snow.A) * depthFade)},
+			v3{-w, y, z}, v3{-w * 0.92, y + 0.008, z + 0.8}, v3{w * 0.92, y + 0.008, z + 0.8}, v3{w, y, z})
+		if z < 34 {
+			for _, side := range []float64{-1, 1} {
+				x := side * (5.42 + 0.12*noise(int(z*2), int(side+4)))
+				s.poly(shade, v3{x, 0.19, z}, v3{x + side*0.22, 0.205, z + 0.75}, v3{x + side*0.02, 0.205, z + 0.75}, v3{x - side*0.12, 0.19, z})
+			}
+		}
+	}
+	_ = near
 }
 
 // Moon shadows fade in between these elevations of the light (degrees).
@@ -1287,6 +1612,133 @@ func (s *scene) shadowLight() (elevation, alpha float64) {
 	t := clamp01((e - shadowMinElevation) / (shadowFullElevation - shadowMinElevation))
 	dark := clamp01((-s.sky.Altitude - 4) / 8)
 	return e, 20 * dark * t * t * (3 - 2*t)
+}
+
+// shadowOnGround projects a 3D point along the direction opposite the sun
+// until it reaches the ground. The horizontal reach is capped only to keep
+// dawn/dusk shadows inside the rendered neighbourhood.
+func (s *scene) shadowOnGround(p v3) v3 {
+	if s.sun.y <= 0.008 {
+		return v3{p.x, 0.025, p.z}
+	}
+	t := p.y / s.sun.y
+	// Keep distant architectural shadows close to their caster. The previous
+	// 28 m cap made the church silhouette stretch across the foreground at
+	// low solar elevations, where the projected ground is barely visible.
+	if t > 12 {
+		t = 12
+	}
+	return v3{p.x - s.sun.x*t, 0.025, p.z - s.sun.z*t}
+}
+
+// drawWorldShadow projects an object's silhouette onto the street plane.
+// Points are world-space silhouette samples; the convex hull keeps the distant
+// shadow stable at the card's deliberately small rendering scale.
+func (s *scene) drawWorldShadow(points []v3, alpha uint8) {
+	if len(points) < 3 || alpha == 0 {
+		return
+	}
+	flat := make([]v2, 0, len(points))
+	for _, p := range points {
+		q := s.shadowOnGround(p)
+		flat = append(flat, v2{q.x, q.z})
+	}
+	hull := convexHull(flat)
+	if len(hull) < 3 {
+		return
+	}
+	// Project the ground-plane hull into screen space before drawing it.
+	// Distant ground can project above the irregular skyline silhouette; if
+	// drawn without clipping, the church shadow appears to float in the sky.
+	// Keep only the portion below the skyline's lowest visible edge.
+	// The ground plane's far edge is the actual vanishing boundary of the
+	// rendered street. A fixed screen Y clipped some shadows through the
+	// irregular skyline and made them look painted into the sky.
+	groundHorizonY := project(v3{0, 0, zFar}).y + 8.0
+	screen := make([]v2, 0, len(hull)+2)
+	for _, p := range hull {
+		screen = append(screen, project(v3{p.x, 0.026, p.y}))
+	}
+	clipped := make([]v2, 0, len(screen)+2)
+	for i, cur := range screen {
+		prev := screen[(i+len(screen)-1)%len(screen)]
+		curInside, prevInside := cur.y >= groundHorizonY, prev.y >= groundHorizonY
+		if curInside != prevInside {
+			d := cur.y - prev.y
+			if math.Abs(d) > 1e-9 {
+				t := (groundHorizonY - prev.y) / d
+				clipped = append(clipped, v2{
+					x: prev.x + (cur.x-prev.x)*t,
+					y: groundHorizonY,
+				})
+			}
+		}
+		if curInside {
+			clipped = append(clipped, cur)
+		}
+	}
+	if len(clipped) < 3 {
+		return
+	}
+	s.poly2(color.NRGBA{20, 24, 38, alpha}, clipped...)
+}
+
+// drawBackgroundShadows gives the cathedral, telecom mast and trees grounded
+// shadows using the same astronomical sun vector as the visible solar disc.
+func (s *scene) drawBackgroundShadows() {
+	if !s.sky.IsDay || s.sky.Altitude <= 0 || s.direct <= 0.025 || s.cond.precipitating() {
+		return
+	}
+	a := uint8(12 + 26*clamp01(s.direct))
+	// Match the church's actual footprint. Cast the nave's wall/roof shadow
+	// close to its base; avoid merging every tower and roof vertex into one
+	// oversized convex blob.
+	x0, x1, z0, z1 := -6.25, 4.25, 44.0, 52.8
+	cx, ridge := (x0+x1)/2, 6.95
+	s.drawWorldShadow([]v3{
+		{x0, 0, z0}, {x1, 0, z0}, {x1, 0, z1}, {x0, 0, z1},
+		{cx, ridge, z0}, {cx, ridge, z1},
+	}, a)
+	// Tower ground shadows are intentionally omitted. At this depth the
+	// projected tower footprints overlap the skyline/sky pixels; the nave
+	// shadow below is the only church shadow drawn onto the distant ground.
+
+	// Telecom mast: narrow lattice shadow.
+	for _, x := range []float64{5.8 - 0.85, 5.8 + 0.85} {
+		s.drawWorldShadow([]v3{{x, 0, 51}, {x + 0.15, 0, 52.6}, {x, 15, 51.8}}, uint8(float64(a)*0.32))
+	}
+	// Individual tree crowns and trunks cast small broken silhouettes.
+	for i := 0; i < 15; i++ {
+		x := -13.0 + float64(i)*1.85
+		if x > -4.2 && x < 4.5 {
+			continue
+		}
+		z := 49.0 + 5.0*noise(i, 31)
+		h := 3.0 + 2.4*noise(i, 32)
+		r := 1.2 + 0.35*noise(i, 32)
+		s.drawWorldShadow([]v3{{x - r, 0, z}, {x + r, 0, z}, {x, h, z}, {x, h * 0.55, z + 0.8}}, uint8(float64(a)*0.55))
+	}
+}
+
+// drawBalconyGroundShadows projects balcony slabs and rails onto the ground.
+func (s *scene) drawBalconyGroundShadows(houses []house) {
+	if !s.sky.IsDay || s.sky.Altitude <= 0.5 || s.direct <= 0.025 || s.cond.precipitating() {
+		return
+	}
+	alpha := uint8(24 + 48*clamp01(s.direct))
+	for _, h := range houses {
+		if h.seed%3 == 0 || h.z0 >= 45 {
+			continue
+		}
+		sd := float64(h.side)
+		za, zb := h.z0+0.38, h.z1-0.38
+		out, inner := sd*(h.x-0.82), sd*h.x
+		s.drawWorldShadow([]v3{
+			{out, 3.38, za - 0.12}, {inner, 3.38, za - 0.12},
+			{inner, 3.38, zb + 0.12}, {out, 3.38, zb + 0.12},
+			{out, 4.30, za}, {out, 4.30, zb},
+		}, alpha)
+	}
 }
 
 // drawShadows casts each house onto the ground. All shadows go into one mask so
@@ -1525,6 +1977,56 @@ func (s *scene) drawLamp(l lamp) {
 	top := poleHeight - 0.2
 	s.poly(concrete, v3{px - 0.16, 0, l.z}, v3{px - 0.09, top, l.z}, v3{px + 0.09, top, l.z}, v3{px + 0.16, 0, l.z})
 	s.poly(side, v3{px + dir*0.05, 0, l.z}, v3{px + dir*0.03, top, l.z}, v3{px + dir*0.09, top, l.z}, v3{px + dir*0.16, 0, l.z})
+	// A house blocks direct sunlight reaching the pole when a ray from a
+	// point on the pole towards the sun intersects that house's 3D bounds.
+	// Draw the resulting dark bands on the pole itself, not on the road.
+	if s.sky.IsDay && s.direct > 0.025 && s.sun.y > 0.01 && !s.cond.precipitating() {
+		hx, rise, hz := s.sunRay()
+		blockedAt := func(y float64, h house) bool {
+			r := ray{x: px, y: y, z: l.z, dx: hx, dy: rise, dz: hz}
+			// Use the house's real facade, eave and pitched-roof profile instead
+			// of a rectangular volume. Balconies are separate occluders too.
+			return h.blocks(r, eaveWave) || h.balconyBlocks(r)
+		}
+
+		const samples = 28
+		for i := 0; i < samples; {
+			y0 := top * float64(i) / samples
+			blocked := false
+			for _, house := range s.houses {
+				if blockedAt(y0+top/(2*samples), house) {
+					blocked = true
+					break
+				}
+			}
+			if !blocked {
+				i++
+				continue
+			}
+			start := i
+			for i < samples {
+				y := top * (float64(i) + 0.5) / samples
+				ok := false
+				for _, house := range s.houses {
+					if blockedAt(y, house) {
+						ok = true
+						break
+					}
+				}
+				if !ok {
+					break
+				}
+				i++
+			}
+			y0, y1 := top*float64(start)/samples, top*float64(i)/samples
+			shade := uint8(42 + 48*clamp01(s.direct))
+			// The shadow lies on the camera-facing plane of the tapered post;
+			// it must not span the full pole width like a painted black band.
+			s.poly(color.NRGBA{35, 36, 43, shade},
+				v3{px - 0.105, y0, l.z - 0.014}, v3{px + 0.105, y0, l.z - 0.014},
+				v3{px + 0.062, y1, l.z - 0.014}, v3{px - 0.062, y1, l.z - 0.014})
+		}
+	}
 
 	origin := project(v3{px + dir*1.05, poleHeight, l.z})
 	k := camF * headLen / l.z / 830 // 830 = neck to tip in photo pixels
@@ -1732,6 +2234,34 @@ func (h house) blocks(r ray, wave float64) bool {
 	return false
 }
 
+// balconyBlocks treats the projecting balcony slab and its outer railing as
+// real sun occluders. Coordinates are transformed into the house's local side
+// axis so the same test works for houses on either side of the street.
+func (h house) balconyBlocks(r ray) bool {
+	if h.seed%3 == 0 || h.z0 >= 45 {
+		return false
+	}
+	sd := float64(h.side)
+	ox, dx := r.x*sd, r.dx*sd
+	za, zb := h.z0+0.38, h.z1-0.38
+	if zb <= za {
+		return false
+	}
+	// The slab is a solid thin box, including the part that projects outward.
+	t0, t1 := slab(ox, dx, h.x-0.84, h.x+0.03, 0.001, 1e4)
+	t0, t1 = slab(r.y, r.dy, 3.16, 3.42, t0, t1)
+	t0, t1 = slab(r.z, r.dz, za-0.14, zb+0.14, t0, t1)
+	if t0 <= t1 {
+		return true
+	}
+	// Outer rail: its top rail and closely spaced balusters are represented
+	// by their narrow bounding volume at the street-facing edge.
+	t0, t1 = slab(ox, dx, h.x-0.98, h.x-0.70, 0.001, 1e4)
+	t0, t1 = slab(r.y, r.dy, 3.48, 4.34, t0, t1)
+	t0, t1 = slab(r.z, r.dz, za-0.10, zb+0.10, t0, t1)
+	return t0 <= t1
+}
+
 // Outlines of the luminaire in the photo pixels drawLamp is traced from, so
 // that its shadow has the very same shape.
 var (
@@ -1836,15 +2366,18 @@ func surfaceAt(houses []house, sx, sy float64) (p, n v3, ok bool) {
 	return p, n, ok
 }
 
-// sunRay is the direction of the sun: its side follows the sun drawn on the
-// card, its height is the real one.
+// sunRay converts the astronomical azimuth and altitude into the scene's
+// world-space direction towards the sun.
 func (s *scene) sunRay() (dx, rise, dz float64) {
-	sx, _ := solarScreenPosition(s.sky)
-	// A low sun grazes the walls, which stretches the shadows along them.
-	low := s.lowSun()
-	dx, dz = 1.5*(sx-camX)/camF, 0.7+1.0*low
-	n := math.Hypot(dx, dz)
-	return dx / n, math.Tan(rad(math.Max(0.6, math.Min(80, s.sky.Altitude)))), dz / n
+	// SkyState.Azimuth is measured clockwise from true north. Map it into
+	// the scene's horizontal X/Z plane instead of assuming sunrise is always
+	// at the left edge of the card. Keep the real elevation from ComputeSky.
+	ax := rad(s.sky.Azimuth - cameraAzimuth)
+	dx, dz = math.Sin(ax), math.Cos(ax)
+	if math.Hypot(dx, dz) < 1e-8 {
+		dx, dz = 0, 1
+	}
+	return dx, math.Tan(rad(math.Max(0.6, math.Min(80, s.sky.Altitude)))), dz
 }
 
 // lowSun is 1 with the sun on the horizon and 0 from 28 degrees up.
@@ -1894,7 +2427,10 @@ func (s *scene) applySunlight(houses []house) {
 	// As the sun rises, a little more eave variation and penumbra soften it.
 	shadowRise := clamp01((alt + 0.5) / 22)
 	shadowRise = shadowRise * shadowRise * (3 - 2*shadowRise)
-	wave := 0.015 + 0.105*shadowRise
+	// Corrugated fibre-cement sheets leave a gently scalloped shadow edge.
+	// Keep the outline crisp and scalene at low sun; let the corrugation and
+	// penumbra become rounder gradually as the sun climbs.
+	wave := eaveWave * (0.62 + 0.38*shadowRise)
 
 	const res = 3.0 // mask pixels per design unit
 	w, h := int(cardW*res), int(math.Ceil(s.height*res))
@@ -1908,7 +2444,7 @@ func (s *scene) applySunlight(houses []house) {
 				r := ray{p.x, p.y, p.z, hx, rise, hz}
 				lit := n.x*hx+n.y*rise+n.z*hz > 0
 				for i := 0; lit && i < len(houses); i++ {
-					lit = !houses[i].blocks(r, wave)
+					lit = !houses[i].blocks(r, wave) && !houses[i].balconyBlocks(r)
 				}
 				for i := 0; lit && i < len(lamps); i++ {
 					lit = !poleBlocks(lamps[i], r)
@@ -1927,7 +2463,7 @@ func (s *scene) applySunlight(houses []house) {
 	// transitions into a rounded, soft shadow.
 	softness := clamp01((alt - 1.0) / 20.0)
 	softness = softness * softness * (3 - 2*softness)
-	blurRadius := res * (0.10 + 0.95*softness)
+	blurRadius := res * (0.012 + 0.34*softness)
 	soft := imaging.Blur(mask, blurRadius)
 	big := imaging.Resize(soft, s.dc.Width(), int(float64(h)*s.S/res), imaging.Linear)
 
@@ -1961,12 +2497,16 @@ func (s *scene) applySunlight(houses []house) {
 func (c *card) drawStreet(sky SkyState, cond condKind, opacityMul float64) {
 	layer := gg.NewContext(c.dc.Width(), c.dc.Height())
 	day := clamp01((sky.Altitude + 6) / 24)
-	// Follow the sun during the day and the moon at night.
-	sx, sy := solarScreenPosition(sky)
-	if !sky.IsDay {
-		sx, sy = celestialPosition(sky.Frac)
+	// Use the astronomical azimuth/elevation for the world-space light vector.
+	// The moon keeps its existing screen-space path at night.
+	var sun v3
+	if sky.IsDay {
+		a, e := rad(sky.Azimuth-cameraAzimuth), rad(math.Max(0.6, sky.Altitude))
+		sun = unit(v3{math.Sin(a) * math.Cos(e), math.Sin(e), math.Cos(a) * math.Cos(e)})
+	} else {
+		sx, sy := celestialPosition(sky.Frac)
+		sun = unit(v3{(sx - camX) / camF, math.Max(0.02, (camY-sy)/camF), 1})
 	}
-	sun := unit(v3{(sx - camX) / camF, math.Max(0.02, (camY-sy)/camF), 1})
 
 	direct := clamp01((sky.Altitude + 1) / 9)
 	fogMul := 0.75
@@ -1990,6 +2530,7 @@ func (c *card) drawStreet(sky SkyState, cond condKind, opacityMul float64) {
 		fogMul:  fogMul,
 		wet:     cond == condRain || cond == condStorm,
 		snowing: cond == condSnow,
+		snow:    c.snow,
 
 		overcast: cond != condClear || c.cover >= 1,
 		cond:     cond,
@@ -2000,6 +2541,9 @@ func (c *card) drawStreet(sky SkyState, cond condKind, opacityMul float64) {
 	s.houses = houses
 	s.drawHorizon()
 	s.drawGround(c.H)
+	s.drawBackgroundShadows()
+	s.drawBalconyGroundShadows(houses)
+	s.drawRainfall()
 	if !sky.IsDay {
 		s.drawShadows(houses, c.H) // moonlight only
 	}
@@ -2037,6 +2581,10 @@ func (c *card) drawStreet(sky SkyState, cond condKind, opacityMul float64) {
 	draw.Draw(dst, dst.Bounds(), img, image.Point{}, draw.Over)
 	draw.Draw(dst, dst.Bounds(), lampLayer.Image(), image.Point{}, draw.Over)
 	draw.Draw(dst, dst.Bounds(), s.lights.Image(), image.Point{}, draw.Over)
+	if s.snowing {
+		s.dc = c.dc
+		s.drawSnowfall()
+	}
 }
 
 // blurLightLayer applies a subtle 5-tap Gaussian blur to a transparent light
@@ -2122,6 +2670,67 @@ func finishLayer(img *image.RGBA, level float64) {
 	}
 }
 
+func maxInt(a, b int) int {
+	if a > b {
+		return a
+	}
+	return b
+}
+
+// drawSnowfall draws layered flakes in screen space. Larger, faster flakes in
+// the foreground and smaller, denser flakes near the horizon create depth.
+func (s *scene) drawSnowfall() {
+	intensity := s.snow
+	if intensity < snowLight {
+		intensity = snowLight
+	}
+	count := []int{0, 115, 220, 390}[intensity]
+	for i := 0; i < count; i++ {
+		layer := noise(i, 91)
+		x := 8 + noise(i, 92)*584
+		y := noise(i, 93) * s.height
+		size := 0.35 + 1.25*layer
+		alpha := uint8(85 + 145*layer)
+		col := color.NRGBA{238, 245, 252, alpha}
+		// A slight diagonal streak suggests falling motion without animation.
+		if layer > 0.55 {
+			s.line(col, 0.55+size*0.28, v2{x, y}, v2{x + 1.0 + 2.0*layer, y + 2.0 + 4.0*layer})
+		} else {
+			s.dc.SetColor(col)
+			s.dc.DrawCircle(x*s.S, y*s.S, size*s.S)
+			s.dc.Fill()
+		}
+	}
+}
+
+// drawRainfall places perspective rain streaks from the skyline (at or just
+// beyond the church) towards the viewer. Foreground buildings are drawn later
+// and naturally occlude the drops behind them.
+func (s *scene) drawRainfall() {
+	if s.rain == rainNone {
+		return
+	}
+	counts := []int{0, 190, 390, 720}
+	count := counts[s.rain]
+	startY := 106.0
+	wind := -1.8 - 1.1*float64(s.rain)
+	for i := 0; i < count; i++ {
+		depth := noise(i, 301)
+		x := 3 + noise(i, 302)*594
+		y := startY + noise(i, 303)*math.Max(1, s.height-startY)
+		length := 1.8 + 4.8*depth
+		width := 0.35 + 0.42*depth
+		alpha := uint8(55 + 115*depth)
+		if s.rain == rainStorm {
+			length *= 1.35
+			width *= 1.25
+			alpha = uint8(math.Min(220, float64(alpha)+25))
+		}
+		col := color.NRGBA{190, 211, 229, alpha}
+		s.line(col, width, v2{x, y}, v2{x + wind*depth, y + length})
+	}
+}
+
 // --------------------------------------------------------------- rain ----
 
 const (
@@ -2130,6 +2739,27 @@ const (
 	rainModerate
 	rainStorm
 )
+
+const (
+	snowNone = iota
+	snowLight
+	snowModerate
+	snowHeavy
+)
+
+// snowLevel distinguishes light snow from the heavy-snow weather.com codes.
+func snowLevel(code int) int {
+	switch code {
+	case 41, 43:
+		return snowHeavy
+	case 15, 16, 42, 46:
+		return snowModerate
+	case 5, 6, 7, 8, 10, 13, 14, 25:
+		return snowLight
+	default:
+		return snowNone
+	}
+}
 
 // rainLevel reads how hard it is raining from the weather.com icon code.
 func rainLevel(code int) int {
@@ -2543,6 +3173,7 @@ func renderNormalCard(weather *WeatherResponse, l func(string) string, options W
 	}
 
 	c.rain = rainLevel(obs.IconCode)
+	c.snow = snowLevel(obs.IconCode)
 	c.cover = cloudCover(obs.IconCode)
 	c.drawSky(sky, cond, 1, obs.Temperature, obs.Humidity)
 	c.header(li, now.In(loc), 380)
@@ -2717,6 +3348,7 @@ func renderExtendedCard(weather *WeatherResponse, l func(string) string, options
 		return "", err
 	}
 	c.rain = rainLevel(obs.IconCode)
+	c.snow = snowLevel(obs.IconCode)
 	c.cover = cloudCover(obs.IconCode)
 	c.drawSky(sky, cond, 0.77, obs.Temperature, obs.Humidity)
 
