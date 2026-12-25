@@ -1391,27 +1391,38 @@ func (s *scene) drawLightPools() {
 		if level <= 0.01 {
 			continue
 		}
-		cx := l.side * (poleX - 2.2)
-		// Concentric ground ellipses approximate a soft pool in perspective.
-		for i := 10; i >= 1; i-- {
-			r := 3.6 * float64(i) / 10
-			pts := make([]v3, 40)
+
+		// The fixture points diagonally over the road. A broad elliptical
+		// footprint gives the light room to spread instead of looking like a
+		// small, flat circle directly below the pole.
+		cx := l.side * (poleX - 2.35)
+		const rings = 16
+		const radiusX = 5.2
+		const radiusZ = 6.8
+		for i := rings; i >= 1; i-- {
+			t := float64(i) / rings
+			rx, rz := radiusX*t, radiusZ*t
+			pts := make([]v3, 48)
 			for k := range pts {
-				a := 2 * math.Pi * float64(k) / 40
-				pts[k] = v3{cx + r*math.Cos(a), 0.02, l.z + r*math.Sin(a)*0.8}
+				a := 2 * math.Pi * float64(k) / float64(len(pts))
+				pts[k] = v3{cx + rx*math.Cos(a), 0.025, l.z + rz*math.Sin(a)}
 			}
+			// More energy near the centre, with a long, gradual falloff.
 			c := col
-			c.A = uint8(17 * level)
+			c.A = uint8(5.5 * level * (0.35 + 0.65*(1-t)))
 			s.poly(c, pts...)
 		}
+
 		if s.wet {
-			// Vertical smear of the light on the wet road, soft on all sides.
-			p := project(v3{cx, 0, l.z})
-			c := col
-			c.A = uint8(16 * level)
-			for i := 1; i <= 6; i++ {
+			// A wider, softer reflection on wet paving.
+			p := project(v3{cx, 0.025, l.z})
+			for i := 6; i >= 1; i-- {
+				f := float64(i) / 6
+				c := col
+				c.A = uint8(7 * level * f)
 				s.dc.SetColor(c)
-				s.dc.DrawEllipse(p.x*s.S, p.y*s.S, camF*0.07*float64(i)/l.z*s.S, camF*0.16*float64(i)/l.z*s.S)
+				s.dc.DrawEllipse(p.x*s.S, p.y*s.S,
+					camF*0.13*f/l.z*s.S, camF*0.28*f/l.z*s.S)
 				s.dc.Fill()
 			}
 		}
@@ -1427,9 +1438,14 @@ func (s *scene) drawFacadeLampLight(houses []house) {
 		return
 	}
 
+	// The wall can receive direct lamp light up to two-thirds of the pole
+	// height. The actual limit is reduced by the downward beam angle and the
+	// horizontal distance between the luminaire and the facade.
+	maxLitHeight := poleHeight * (2.0 / 3.0)
+
 	for _, h := range houses {
 		side := float64(h.side)
-		wallX := side * (h.x - 0.018) // slightly in front of the facade
+		wallX := side * (h.x - 0.025)
 
 		for _, l := range lamps {
 			if int(side) != int(l.side) {
@@ -1440,34 +1456,47 @@ func (s *scene) drawFacadeLampLight(houses []house) {
 				continue
 			}
 
-			dx := math.Abs(h.x - poleX)
-			if dx > 5.5 {
+			dx := math.Abs(h.x - (poleX - 2.35))
+			if dx > 6.5 {
 				continue
 			}
-			// The fixture is above the road; walls farther from it receive less light.
-			xAttenuation := math.Exp(-0.24 * dx)
-			zStart := math.Max(h.z0, l.z-8.0)
-			zEnd := math.Min(h.z1, l.z+8.0)
+			xAttenuation := math.Exp(-0.19 * dx)
+			zStart := math.Max(h.z0, l.z-9.5)
+			zEnd := math.Min(h.z1, l.z+9.5)
 			if zEnd <= zStart {
 				continue
 			}
 
-			const zStep = 0.8
-			const yStep = 0.55
+			// Approximate a downward-facing street luminaire. Farther walls
+			// intersect the beam lower; never illuminate above 2/3 of the pole.
+			horizontalDistance := math.Hypot(dx, 1.15)
+			beamTop := poleHeight - horizontalDistance*0.30
+			wallTop := math.Min(maxLitHeight, math.Max(0.8, beamTop))
+			wallTop = math.Min(wallTop, h.h)
+			if wallTop <= 0.05 {
+				continue
+			}
+
+			const zStep = 0.65
+			const yStep = 0.35
 			for z0 := zStart; z0 < zEnd; z0 += zStep {
 				z1 := math.Min(zEnd, z0+zStep)
 				zMid := (z0 + z1) * 0.5
-				zAttenuation := math.Exp(-0.19 * math.Abs(zMid-l.z))
-				for y0 := 0.0; y0 < h.h; y0 += yStep {
-					y1 := math.Min(h.h, y0+yStep)
+				zDistance := math.Abs(zMid - l.z)
+				zAttenuation := math.Exp(-0.105 * zDistance)
+				for y0 := 0.0; y0 < wallTop; y0 += yStep {
+					y1 := math.Min(wallTop, y0+yStep)
 					yMid := (y0 + y1) * 0.5
-					yAttenuation := math.Exp(-0.105 * yMid)
-					intensity := level * xAttenuation * zAttenuation * yAttenuation
-					alpha := uint8(68 * clamp01(intensity))
+					// The beam is strongest below the luminaire and fades
+					// smoothly toward the top of its reach.
+					yAttenuation := 0.45 + 0.55*math.Exp(-0.075*yMid)
+					verticalFade := clamp01((wallTop - yMid + 0.45) / 1.25)
+					intensity := level * xAttenuation * zAttenuation * yAttenuation * verticalFade
+					alpha := uint8(108 * clamp01(intensity))
 					if alpha < 2 {
 						continue
 					}
-					light := color.NRGBA{R: 255, G: 190, B: 112, A: alpha}
+					light := color.NRGBA{R: 255, G: 204, B: 145, A: alpha}
 					s.poly(light,
 						v3{wallX, y0, z0}, v3{wallX, y1, z0},
 						v3{wallX, y1, z1}, v3{wallX, y0, z1},
@@ -1601,10 +1630,10 @@ func (s *scene) drawLamp(l lamp) {
 	ground := project(v3{l.side * (poleX - 2.2), 0, l.z})
 	for i := 0; i < 5; i++ {
 		t := 1 - 0.18*float64(i)
-		half := camF * 2.7 * t / l.z
+		half := camF * 4.0 * t / l.z
 		beam := gg.NewLinearGradient(src.x*s.S, src.y*s.S, ground.x*s.S, ground.y*s.S)
 		c0, c1 := lightCol, lightCol
-		c0.A, c1.A = uint8(13*level), 0
+		c0.A, c1.A = uint8(11*level), 0
 		beam.AddColorStop(0, c0)
 		beam.AddColorStop(1, c1)
 		s.path([]v2{
@@ -1618,7 +1647,7 @@ func (s *scene) drawLamp(l lamp) {
 	}
 
 	halo := lightCol
-	halo.A = uint8(150 * level)
+	halo.A = uint8(125 * level)
 	s.glow(src, 300*k, halo)
 	core := lightCol
 	core.A = uint8(255 * clamp01(0.3+0.75*level))
@@ -1860,8 +1889,12 @@ func (s *scene) applySunlight(houses []house) {
 		power *= 0.12
 	}
 	hx, rise, hz := s.sunRay()
-	// Waves on the eave shadow get rounder as the sun climbs.
-	wave := 0.02 + 0.11*clamp01((alt-4)/34)
+	// At the first light, preserve the angular roof/eave silhouette: the
+	// intersecting roof planes produce a long, asymmetric (scalene) shadow.
+	// As the sun rises, a little more eave variation and penumbra soften it.
+	shadowRise := clamp01((alt + 0.5) / 22)
+	shadowRise = shadowRise * shadowRise * (3 - 2*shadowRise)
+	wave := 0.015 + 0.105*shadowRise
 
 	const res = 3.0 // mask pixels per design unit
 	w, h := int(cardW*res), int(math.Ceil(s.height*res))
@@ -1889,9 +1922,13 @@ func (s *scene) applySunlight(houses []house) {
 			mask.SetNRGBA(px, py, col)
 		}
 	}
-	// Wide penumbra while the sun is low, crisp edges once it is high.
-	low := 1 - clamp01(alt/18)
-	soft := imaging.Blur(mask, res*(0.3+0.6*low*low))
+	// Keep the sunrise/sunset silhouette deliberately angular. With the sun
+	// climbing, broaden the penumbra progressively so the triangular edge
+	// transitions into a rounded, soft shadow.
+	softness := clamp01((alt - 1.0) / 20.0)
+	softness = softness * softness * (3 - 2*softness)
+	blurRadius := res * (0.10 + 0.95*softness)
+	soft := imaging.Blur(mask, blurRadius)
 	big := imaging.Resize(soft, s.dc.Width(), int(float64(h)*s.S/res), imaging.Linear)
 
 	tint, _ := sunlightTint(alt)
