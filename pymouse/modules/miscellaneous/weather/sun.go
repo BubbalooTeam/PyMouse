@@ -12,6 +12,8 @@ type SkyState struct {
 	// Altitude is the sun elevation above the horizon in degrees
 	// (negative = below the horizon).
 	Altitude float64
+	// Azimuth is degrees clockwise from true north (east=90, west=270).
+	Azimuth float64
 	// IsDay is true between sunrise and sunset.
 	IsDay bool
 	// Frac is the progress through the current period: during the day it goes
@@ -19,6 +21,7 @@ type SkyState struct {
 	Frac     float64
 	Sunrise  time.Time
 	Sunset   time.Time
+	Now      time.Time
 	Fallback bool // true when no coordinates were available
 }
 
@@ -71,6 +74,21 @@ func sunAltitude(lat, lon float64, t time.Time) float64 {
 	return 90 - deg(math.Acos(cosZ))
 }
 
+// sunAzimuth returns degrees clockwise from true north: east is 90 and west
+// is 270. The card projects this direction onto its horizontal street view.
+func sunAzimuth(lat, lon float64, t time.Time) float64 {
+	t = t.UTC()
+	decl, eq := solarParams(t)
+	minutes := float64(t.Hour()*60+t.Minute()) + float64(t.Second())/60
+	tst := math.Mod(minutes+eq+4*lon, 1440)
+	if tst < 0 {
+		tst += 1440
+	}
+	ha := rad(tst/4 - 180)
+	az := deg(math.Atan2(math.Sin(ha), math.Cos(ha)*math.Sin(rad(lat))-math.Tan(decl)*math.Cos(rad(lat)))) + 180
+	return math.Mod(az+360, 360)
+}
+
 // ComputeSky returns the sky state for a place at the given instant. The
 // timezone is only used to decide which civil day sunrise/sunset belong to.
 func ComputeSky(lat, lon float64, loc *time.Location, now time.Time) SkyState {
@@ -108,7 +126,7 @@ func ComputeSky(lat, lon float64, loc *time.Location, now time.Time) SkyState {
 	}
 
 	alt := sunAltitude(lat, lon, now)
-	st := SkyState{Altitude: alt, Sunrise: sunrise.In(loc), Sunset: sunset.In(loc)}
+	st := SkyState{Altitude: alt, Azimuth: sunAzimuth(lat, lon, now), Sunrise: sunrise.In(loc), Sunset: sunset.In(loc), Now: local}
 	st.IsDay = alt > -0.833
 
 	if st.IsDay {
@@ -137,7 +155,7 @@ func ComputeSky(lat, lon float64, loc *time.Location, now time.Time) SkyState {
 
 func fallbackSky(local time.Time) SkyState {
 	h := float64(local.Hour()) + float64(local.Minute())/60
-	st := SkyState{Fallback: true}
+	st := SkyState{Fallback: true, Now: local}
 	day := time.Date(local.Year(), local.Month(), local.Day(), 0, 0, 0, 0, local.Location())
 	st.Sunrise = day.Add(6 * time.Hour)
 	st.Sunset = day.Add(18 * time.Hour)
@@ -145,6 +163,7 @@ func fallbackSky(local time.Time) SkyState {
 		st.IsDay = true
 		st.Frac = (h - 6) / 12
 		st.Altitude = 70*math.Sin(math.Pi*st.Frac) - 0.8
+		st.Azimuth = 90 + 180*st.Frac
 		return st
 	}
 	if h > 18 {
@@ -153,6 +172,7 @@ func fallbackSky(local time.Time) SkyState {
 		st.Frac = (h + 6) / 12
 	}
 	st.Altitude = -20
+	st.Azimuth = 270 - 180*st.Frac
 	return st
 }
 
