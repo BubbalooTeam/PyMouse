@@ -452,9 +452,55 @@ func (c *card) drawSky(sky SkyState, cond condKind, opacityMul float64, temperat
 	}
 	c.drawClouds(sky)
 	c.drawStreet(sky, cond, opacityMul)
+	c.gradeSunlight(sky, cond)
 	c.drawScrim()
 	c.drawGlassDrops()
 	c.blurBackground(cond, temperature, humidity)
+}
+
+// sunlightTint is the colour of the low sun and how strongly it takes over the
+// scene: deep orange on the horizon, turning yellow as the sun climbs and
+// vanishing once daylight is neutral.
+func sunlightTint(alt float64) (tint rgb, strength float64) {
+	orange, yellow := hexRGB("#FF7A2A"), hexRGB("#FFC45C")
+	tint = mixRGB(orange, yellow, (alt-3)/11)
+	tint = mixRGB(tint, hexRGB("#FFE9B0"), (alt-14)/14)
+	rise := clamp01((alt + 6) / 6)  // starts in the twilight
+	fall := 1 - clamp01((alt-4)/26) // gone at 30 degrees
+	return tint, 0.64 * rise * math.Pow(fall, 1.2)
+}
+
+// gradeSunlight washes sky, houses, road and lamps with the sunlight colour. It
+// keeps each pixel's brightness, and is stronger towards the horizon.
+func (c *card) gradeSunlight(sky SkyState, cond condKind) {
+	tint, strength := sunlightTint(sky.Altitude)
+	switch {
+	case cond.precipitating():
+		strength *= 0.12
+	case cond == condCloudy || c.cover >= 1:
+		strength *= 0.3
+	}
+	if strength <= 0.005 {
+		return
+	}
+	img := c.dc.Image().(*image.RGBA)
+	b := img.Bounds()
+	tintLum := 0.3*tint.r + 0.59*tint.g + 0.11*tint.b
+	want := [3]float64{tint.r, tint.g, tint.b}
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		k := strength * (0.5 + 0.5*clamp01(float64(y)/(float64(b.Max.Y)*0.55)))
+		for x := b.Min.X; x < b.Max.X; x++ {
+			i := img.PixOffset(x, y)
+			p := img.Pix[i : i+3 : i+3]
+			lum := 0.3*float64(p[0]) + 0.59*float64(p[1]) + 0.11*float64(p[2])
+			// A little extra exposure so the orange glows instead of muddying.
+			gain := (lum*(1+0.55*strength) + 34*strength) / tintLum
+			for n := 0; n < 3; n++ {
+				v := float64(p[n])*(1-k) + want[n]*gain*k
+				p[n] = uint8(math.Max(0, math.Min(255, v)))
+			}
+		}
+	}
 }
 
 // calculateDewPoint estimates dew point in Celsius using the Magnus formula.
@@ -745,6 +791,11 @@ type scene struct {
 	fogMul  float64
 	wet     bool
 	snowing bool
+	// overcast hides the moon, so it casts no shadows.
+	overcast bool
+	cond     condKind
+	height   float64 // card height, design units
+	houses   []house
 }
 
 func (s *scene) path(pts []v2) {
@@ -881,6 +932,98 @@ func buildHouses() []house {
 	return out
 }
 
+// Corrugated fibre cement roof: how far it sticks out over the street, the
+// distance between waves and their height (metres).
+const (
+	eaveOut   = 0.6
+	eavePitch = 0.62
+	eaveWave  = 0.07
+)
+
+// eaveY is the height of the wavy edge of the roof of h at depth z.
+func eaveY(h house, z, wave float64) float64 {
+	return h.h + 0.1 + wave*math.Sin(2*math.Pi*(z-h.z0)/eavePitch)
+}
+
+// drawRoof lays the corrugated sheets, ending in a thin wavy edge.
+func (s *scene) drawRoof(h house) {
+	sd := float64(h.side)
+	zm := (h.z0 + h.z1) / 2
+	edge, ridge := sd*(h.x-eaveOut), sd*(h.x+3.5)
+	top := h.h + h.roof
+	up := v3{-sd * 0.45, 0.89, 0}
+	crest := s.lit(color.NRGBA{150, 142, 132, 255}, up, zm)
+	trough := s.lit(color.NRGBA{100, 92, 88, 255}, up, zm)
+	step := eavePitch / 8
+	var lip []v3
+	for z := h.z0; z < h.z1-1e-6; z += step {
+		z1 := math.Min(h.z1, z+step)
+		a, b := eaveY(h, z, eaveWave), eaveY(h, z1, eaveWave)
+		col := mixLamp(trough, crest, 0.5+0.5*math.Sin(2*math.Pi*((z+z1)/2-h.z0)/eavePitch))
+		s.poly(col, v3{edge, a, z}, v3{ridge, top + a - h.h, z}, v3{ridge, top + b - h.h, z1}, v3{edge, b, z1})
+		lip = append(lip, v3{edge, a, z})
+	}
+	lip = append(lip, v3{edge, eaveY(h, h.z1, eaveWave), h.z1})
+	// Thickness of the sheet, weathered and dark.
+	dark := s.lit(color.NRGBA{58, 52, 50, 255}, v3{-sd, 0, 0}, zm)
+	for i := 1; i < len(lip); i++ {
+		s.line3(dark, 0.05, lip[i-1], lip[i])
+	}
+	if s.snowing {
+		s.poly(color.NRGBA{240, 245, 252, 170}, v3{edge, h.h + 0.2, h.z0}, v3{ridge, top + 0.15, h.z0}, v3{ridge, top + 0.15, h.z1}, v3{edge, h.h + 0.2, h.z1})
+	}
+}
+
+// drawRoofWater pours rain off the valleys of the corrugated roof: scattered
+// drips in light rain, thin broken streams in moderate rain and, at most, a
+// medium flow in a storm.
+func (s *scene) drawRoofWater(h house) {
+	if s.rain == rainNone || h.z0 > 45 {
+		return
+	}
+	sd := float64(h.side)
+	every := []int{0, 3, 2, 1}[s.rain]           // one valley in this many pours
+	fill := []float64{0, 0.3, 0.6, 0.85}[s.rain] // how unbroken the stream is
+	width := []float64{0, 0.018, 0.026, 0.04}[s.rain]
+	water := color.NRGBA{205, 224, 242, []uint8{0, 150, 160, 170}[s.rain]}
+
+	for i, z := 0, h.z0+0.75*eavePitch; z < h.z1; i, z = i+1, z+eavePitch {
+		if (i+h.seed)%every != 0 {
+			continue
+		}
+		top := eaveY(h, z, eaveWave)
+		reach := 0.12 + 0.05*float64(s.rain) + 0.08*noise(h.seed, i)
+		// The water leaves the edge and falls in a curve towards the street.
+		at := func(t float64) v3 {
+			return v3{sd * (h.x - eaveOut - reach*t), top - (top-0.18)*t*t, z}
+		}
+		const parts = 22
+		for k := 0; k < parts; k++ {
+			if noise(h.seed+i*31, k) > fill {
+				continue
+			}
+			t0, t1 := float64(k)/parts, float64(k+1)/parts
+			if s.rain != rainStorm {
+				t1 = t0 + 0.6/parts
+			}
+			s.line3(water, width*(0.7+0.6*noise(i, k+h.seed)), at(t0), at(t1))
+		}
+		// Splash where it hits the sidewalk.
+		foot := at(1)
+		p := project(foot)
+		ring := camF * (0.06 + 0.05*float64(s.rain)) / z
+		s.dc.SetColor(water)
+		s.dc.SetLineWidth(0.4 * s.S)
+		s.dc.DrawEllipse(p.x*s.S, p.y*s.S, ring*s.S, ring*0.3*s.S)
+		s.dc.Stroke()
+		for k := 0; k < 2*s.rain; k++ {
+			dx := (noise(k, i+h.seed) - 0.5) * 0.5
+			dy := 0.05 + 0.22*noise(i, k+71)
+			s.line3(water, 0.016, v3{foot.x + dx*0.4, foot.y, z}, v3{foot.x + dx, foot.y + dy, z})
+		}
+	}
+}
+
 // facadeQuad returns a rectangle lying on the street facade of h, pushed out
 // (d>0, towards the street) or in (d<0) by d metres.
 func (h house) facadeQuad(z0, z1, y0, y1, d float64) []v3 {
@@ -896,6 +1039,19 @@ func (s *scene) drawHouse(h house) {
 	nFront := v3{0, 0, -1}
 	zm := (h.z0 + h.z1) / 2
 
+	// Solid attic under the roof. The slope is seen almost edge-on, and without
+	// this the sky shows behind it and it looks like a loose plank.
+	var attic []v2
+	for _, z := range []float64{h.z0, h.z1} {
+		for _, p := range []v3{
+			{sd * (h.x - eaveOut), eaveY(h, z, eaveWave), z}, {inner, h.h - 0.1, z},
+			{sd * (h.x + 3.5), h.h + h.roof, z}, {outer, h.h - 0.1, z},
+		} {
+			attic = append(attic, project(p))
+		}
+	}
+	s.poly2(s.lit(color.NRGBA{84, 76, 72, 255}, v3{-sd * 0.45, 0.89, 0}, zm), convexHull(attic)...)
+
 	// Gable end facing the viewer.
 	front := s.lit(h.wall, nFront, h.z0)
 	ridgeX := sd * (h.x + 3.5)
@@ -904,7 +1060,6 @@ func (s *scene) drawHouse(h house) {
 	// Street facade.
 	wall := s.lit(h.wall, nStreet, zm)
 	s.poly(wall, h.facadeQuad(h.z0, h.z1, 0, h.h, 0)...)
-	s.drawFacadeShadow(h)
 
 	// Plaster stains and a few exposed bricks break up the flat colour.
 	if h.z0 < 35 {
@@ -924,35 +1079,14 @@ func (s *scene) drawHouse(h house) {
 
 	s.drawOpenings(h)
 
-	// Protruding cornice: underside (in shadow) plus front band.
-	cx := sd * (h.x - 0.42)
-	s.poly(s.lit(color.NRGBA{92, 80, 76, 255}, v3{0, -1, 0}, zm),
-		v3{inner, h.h - 0.28, h.z0}, v3{cx, h.h - 0.1, h.z0}, v3{cx, h.h - 0.1, h.z1}, v3{inner, h.h - 0.28, h.z1})
-	s.poly(s.lit(trim, nStreet, zm), h.facadeQuad(h.z0, h.z1, h.h-0.1, h.h+0.16, 0.42)...)
+	// Concrete beam on top of the wall.
+	s.poly(s.lit(trim, nStreet, zm), h.facadeQuad(h.z0, h.z1, h.h-0.12, h.h+0.04, 0.03)...)
 
-	// Tiled roof slope rising away from the street.
-	tile := s.lit(h.tile, v3{-sd * 0.45, 0.89, 0}, zm)
-	eave, ridge := h.h+0.16, h.h+h.roof
-	s.poly(tile, v3{cx, eave, h.z0}, v3{ridgeX, ridge, h.z0}, v3{ridgeX, ridge, h.z1}, v3{cx, eave, h.z1})
-	groove := s.lit(color.NRGBA{78, 34, 30, 190}, v3{0, 1, 0}, zm)
-	for z := h.z0 + 0.3; z < h.z1; z += 0.42 {
-		s.line3(groove, 0.06, v3{cx, eave, z}, v3{ridgeX, ridge, z})
-	}
-	s.line3(s.lit(color.NRGBA{205, 126, 94, 255}, v3{0, 1, 0}, h.z0), 0.14, v3{cx, eave, h.z0}, v3{ridgeX, ridge, h.z0})
-	if s.snowing {
-		s.poly(color.NRGBA{240, 245, 252, 170}, v3{cx, eave + 0.1, h.z0}, v3{ridgeX, ridge + 0.1, h.z0}, v3{ridgeX, ridge + 0.1, h.z1}, v3{cx, eave + 0.1, h.z1})
-	}
+	s.drawRoof(h)
 
-	// Soft shadow under the eaves and splash grime near the ground.
+	// Splash grime near the ground.
 	for i := 1; i <= 4; i++ {
-		s.poly(color.NRGBA{16, 10, 22, 26}, h.facadeQuad(h.z0, h.z1, h.h-0.28-0.16*float64(i), h.h-0.28, 0.02)...)
 		s.poly(color.NRGBA{40, 28, 20, 14}, h.facadeQuad(h.z0, h.z1, 0.75, 0.75+0.22*float64(i), 0.02)...)
-	}
-	// Tile courses running along the roof.
-	for i := 1; i <= 4; i++ {
-		t := float64(i) / 5
-		x, y := cx+(ridgeX-cx)*t, eave+(ridge-eave)*t
-		s.line3(groove, 0.04, v3{x, y, h.z0}, v3{x, y, h.z1})
 	}
 	// Rain pipe with a lit edge.
 	pipeX := sd * (h.x - 0.14)
@@ -975,50 +1109,6 @@ func (s *scene) drawHouse(h house) {
 
 	// Ambient occlusion where the wall meets the sidewalk.
 	s.line3(color.NRGBA{10, 8, 14, 110}, 0.16, v3{inner, 0, h.z0}, v3{inner, 0, h.z1})
-}
-
-// drawFacadeShadow projects this individual house's protruding cornice onto
-// its street-facing facade. Its position changes with the active light source.
-func (s *scene) drawFacadeShadow(h house) {
-	sd := float64(h.side)
-	incidence := -sd * s.sun.x
-	if incidence <= 0.015 {
-		return
-	}
-
-	// Daylight creates defined shadows; moonlight creates a softer version.
-	strength := 0.72*s.direct + 0.16*s.night
-	if strength <= 0.005 {
-		return
-	}
-
-	// The cornice extends 0.42 m toward the street from the facade.
-	travel := 0.42 / incidence
-	if travel <= 0 || travel > 45 {
-		return
-	}
-
-	wallX := sd * h.x
-	yTop := h.h + 0.16
-	yBottom := math.Max(0, yTop-s.sun.y*travel)
-	if yBottom >= h.h {
-		return
-	}
-
-	// Project the two ends along the depth axis and clip to this facade.
-	zShift := -s.sun.z * travel
-	z0 := math.Max(h.z0, math.Min(h.z1, h.z0+zShift))
-	z1 := math.Max(h.z0, math.Min(h.z1, h.z1+zShift))
-	if z1-z0 < 0.02 {
-		return
-	}
-
-	shadow := color.NRGBA{R: 12, G: 13, B: 24, A: uint8(105 * clamp01(strength))}
-	x := wallX - sd*0.012 // tiny offset prevents z-fighting with the wall
-	s.poly(shadow,
-		v3{x, yTop, z0}, v3{x, yTop, z1},
-		v3{x, yBottom, z1}, v3{x, yBottom, z0},
-	)
 }
 
 func (s *scene) drawOpenings(h house) {
@@ -1181,11 +1271,30 @@ func (s *scene) drawGround(bottom float64) {
 	}
 }
 
+// Moon shadows fade in between these elevations of the light (degrees).
+const (
+	shadowMinElevation  = 5.0
+	shadowFullElevation = 18.0
+)
+
+// shadowLight returns the elevation (degrees) and opacity (0..255) of the moon
+// shadows. They only show with a clear or partly cloudy sky, once it is dark.
+func (s *scene) shadowLight() (elevation, alpha float64) {
+	if s.overcast {
+		return 0, 0
+	}
+	e := math.Asin(math.Max(-1, math.Min(1, s.sun.y))) * 180 / math.Pi
+	t := clamp01((e - shadowMinElevation) / (shadowFullElevation - shadowMinElevation))
+	dark := clamp01((-s.sky.Altitude - 4) / 8)
+	return e, 20 * dark * t * t * (3 - 2*t)
+}
+
 // drawShadows casts each house onto the ground. All shadows go into one mask so
 // that overlapping ones don't get darker twice.
 func (s *scene) drawShadows(houses []house, bottom float64) {
-	// Keep weak moon-cast shadows at night instead of disabling them abruptly.
-	if s.direct <= 0.01 && s.night <= 0.05 {
+	elevation, strength := s.shadowLight()
+	alpha := uint8(strength)
+	if alpha == 0 {
 		return
 	}
 	w, h := s.dc.Width(), s.dc.Height()
@@ -1196,8 +1305,8 @@ func (s *scene) drawShadows(houses []house, bottom float64) {
 	if horiz < 1e-6 {
 		return
 	}
-	// Height to length ratio of the same light vector.
-	reach := horiz / math.Max(0.02, s.sun.y)
+	// Shadow length per metre of height: cot(elevation).
+	reach := 1 / math.Tan(rad(elevation))
 	for _, hs := range houses {
 		length := math.Min(14, hs.h*reach)
 		dx, dz := -s.sun.x/horiz*length, -s.sun.z/horiz*length
@@ -1220,10 +1329,6 @@ func (s *scene) drawShadows(houses []house, bottom float64) {
 		px := l.side * poleX
 		ex, ez := px-s.sun.x/horiz*length, math.Max(zNear-3, l.z-s.sun.z/horiz*length)
 		m.poly(color.NRGBA{0, 0, 0, 255}, v3{px - 0.17, 0, l.z}, v3{px + 0.17, 0, l.z}, v3{ex + 0.11, 0, ez}, v3{ex - 0.11, 0, ez})
-	}
-	alpha := uint8(95*s.direct + 20*s.night)
-	if alpha == 0 {
-		return
 	}
 	dst := s.dc.Image().(*image.RGBA)
 	shade := image.NewUniform(color.NRGBA{14, 16, 38, alpha})
@@ -1270,6 +1375,8 @@ var lamps = []lamp{
 	{-1, 16, 2}, {1, 16, 3},
 	{-1, 26, 4}, {1, 26, 5},
 	{-1, 46, 6}, {1, 46, 7},
+	// Last poles, where the power lines end.
+	{-1, 80, 8}, {1, 80, 9},
 }
 
 func (s *scene) lampLight(l lamp) (float64, color.NRGBA) {
@@ -1443,13 +1550,27 @@ func (s *scene) drawLamp(l lamp) {
 
 	// Photocell: dark teal cylinder.
 	quad(paint(118, 136, 164), 782, 318, 895, 305, 900, 335, 785, 352)
-	cellDay := 0.0
-	if s.sky.IsDay {
-		cellDay = 1
+	// The photocell turns blue gradually with daylight. Only when that blue is
+	// practically the colour of the sky behind it does it turn light blue.
+	cellDay := clamp01((s.sky.Altitude + 6) / 14)
+	cellDay = cellDay * cellDay * (3 - 2*cellDay)
+	blue := color.NRGBA{80, 205, 255, 255}
+	behind := at(840, 290)
+	pal := skyPalette(s.sky, s.cond)
+	bg := mixRGB(pal.top, pal.bottom, behind.y/s.height)
+	dist := math.Sqrt(math.Pow(bg.r*255-float64(blue.R), 2) + math.Pow(bg.g*255-float64(blue.G), 2) + math.Pow(bg.b*255-float64(blue.B), 2))
+	clash := clamp01((110 - dist) / 50)
+	day := mixLamp(blue, color.NRGBA{196, 234, 255, 255}, clash)
+	cell := mixLamp(color.NRGBA{5, 8, 14, 255}, day, cellDay)
+	// Without direct sun it stays subdued.
+	bright := s.brightnessAt(v3{px + dir*1.3, poleHeight + 0.2, l.z})
+	dim := func(c color.NRGBA) color.NRGBA {
+		return color.NRGBA{uint8(float64(c.R) * bright), uint8(float64(c.G) * bright), uint8(float64(c.B) * bright), c.A}
 	}
-	cell := mixLamp(color.NRGBA{5, 8, 14, 255}, color.NRGBA{80, 205, 255, 255}, cellDay)
+	cell = dim(cell)
 	quad(cell, 790, 322, 794, 272, 815, 260, 862, 254, 880, 268, 894, 312)
-	rim := mixLamp(color.NRGBA{10, 13, 20, 190}, color.NRGBA{235, 250, 255, 255}, cellDay)
+	rim := mixLamp(color.NRGBA{10, 13, 20, 190}, mixLamp(color.NRGBA{235, 250, 255, 255}, color.NRGBA{24, 52, 88, 255}, clash), cellDay)
+	rim = dim(rim)
 	outline := [][2]float64{{790, 322}, {794, 272}, {815, 260}, {862, 254}, {880, 268}, {894, 312}}
 	for i := 1; i < len(outline); i++ {
 		s.line(rim, math.Max(0.3, 9*k), at(outline[i-1][0], outline[i-1][1]), at(outline[i][0], outline[i][1]))
@@ -1521,6 +1642,281 @@ func (s *scene) drawWires() {
 	}
 }
 
+// ------------------------------------------------------------ sunlight ----
+
+// ray goes from a surface point towards the sun: (x, y, z) + t*(dx, dy, dz),
+// with (dx, dz) of length 1, so dy is the tangent of the sun's elevation.
+type ray struct{ x, y, z, dx, dy, dz float64 }
+
+// slab narrows [t0, t1] to the part of o + t*d that lies between lo and hi.
+func slab(o, d, lo, hi, t0, t1 float64) (float64, float64) {
+	if math.Abs(d) < 1e-9 {
+		if o < lo || o > hi {
+			return 1, 0
+		}
+		return t0, t1
+	}
+	a, b := (lo-o)/d, (hi-o)/d
+	if a > b {
+		a, b = b, a
+	}
+	return math.Max(t0, a), math.Min(t1, b)
+}
+
+// roofLine is the height of the house outline at distance x from the street axis.
+func (h house) roofLine(x float64) float64 {
+	return h.h + h.roof*math.Max(0, 1-math.Abs(x-h.x-3.5)/3.5)
+}
+
+// blocks reports whether the house, with its roof, stops the ray. wave is the
+// height of the waves on the roof edge as they show in the shadow.
+func (h house) blocks(r ray, wave float64) bool {
+	sd := float64(h.side)
+	ox, dx := r.x*sd, r.dx*sd
+	// From its own front wall or sidewalk only the eave overhead is in the way.
+	if ox < h.x && ox >= h.x-eaveOut && r.z >= h.z0 && r.z <= h.z1 && dx < 0 {
+		t := (ox - (h.x - eaveOut)) / -dx
+		return r.y+r.dy*t >= eaveY(h, r.z+r.dz*t, wave)
+	}
+	t0, t1 := slab(ox, dx, h.x-eaveOut, h.x+7, 0.02, 1e4)
+	t0, t1 = slab(r.z, r.dz, h.z0, h.z1, t0, t1)
+	if t0 > t1 {
+		return false
+	}
+	// The outline is linear between the walls and the ridge.
+	below := func(t float64) bool {
+		x := ox + dx*t
+		top := eaveY(h, r.z+r.dz*t, wave)
+		if x > h.x {
+			top += h.roofLine(x) - h.h
+		}
+		return r.y+r.dy*t < top
+	}
+	if below(t0) || below(t1) {
+		return true
+	}
+	if math.Abs(dx) > 1e-9 {
+		if t := (h.x + 3.5 - ox) / dx; t > t0 && t < t1 {
+			return below(t)
+		}
+	}
+	return false
+}
+
+// Outlines of the luminaire in the photo pixels drawLamp is traced from, so
+// that its shadow has the very same shape.
+var (
+	lampHead = []float64{688, 388, 705, 368, 780, 345, 900, 312, 975, 308, 1035, 330, 1075, 355, 1140, 375, 1255, 352, 1315, 350, 1364, 381, 1345, 397, 1150, 447, 1000, 485, 900, 502, 830, 503, 790, 488, 750, 465, 690, 420}
+	lampCell = []float64{782, 352, 785, 335, 794, 272, 815, 260, 862, 254, 880, 268, 900, 335, 895, 352}
+	lampNeck = []float64{520, 468, 690, 388, 750, 430, 760, 478, 715, 505, 650, 530, 560, 552, 540, 535}
+)
+
+// inside reports whether (u, v) lies within the polygon given as u, v pairs.
+func inside(poly []float64, u, v float64) bool {
+	in := false
+	for i, j := 0, len(poly)-2; i < len(poly); j, i = i, i+2 {
+		ui, vi, uj, vj := poly[i], poly[i+1], poly[j], poly[j+1]
+		if (vi > v) != (vj > v) && u < ui+(uj-ui)*(v-vi)/(vj-vi) {
+			in = !in
+		}
+	}
+	return in
+}
+
+// onArm reports whether (u, v) lies on the bent tube from the pole to the head,
+// the same curve drawLamp strokes.
+func onArm(u, v float64) bool {
+	const metre = 830 / headLen
+	p := [4]v2{{540 - 1.05*metre, 505 + 0.55*metre}, {200, 640}, {380, 540}, {560, 500}}
+	prev := p[0]
+	for i := 1; i <= 12; i++ {
+		t := float64(i) / 12
+		m := 1 - t
+		a, b, c, d := m*m*m, 3*m*m*t, 3*m*t*t, t*t*t
+		q := v2{a*p[0].x + b*p[1].x + c*p[2].x + d*p[3].x, a*p[0].y + b*p[1].y + c*p[2].y + d*p[3].y}
+		dx, dy := q.x-prev.x, q.y-prev.y
+		k := clamp01(((u-prev.x)*dx + (v-prev.y)*dy) / (dx*dx + dy*dy))
+		if math.Hypot(u-prev.x-k*dx, v-prev.y-k*dy) < 36 {
+			return true
+		}
+		prev = q
+	}
+	return false
+}
+
+// poleBlocks reports whether a lamp pole, arm or head stops the ray.
+func poleBlocks(l lamp, r ray) bool {
+	px := l.side * poleX
+	// Closest approach on the ground, never behind the start, so that the
+	// shadow begins right at the foot of the pole.
+	t := math.Max(0, (px-r.x)*r.dx+(l.z-r.z)*r.dz)
+	if math.Hypot(r.x+r.dx*t-px, r.z+r.dz*t-l.z) < 0.14 && r.y+r.dy*t < poleHeight-0.2 {
+		return true
+	}
+	if math.Abs(r.dz) < 1e-6 {
+		return false
+	}
+	// With a low sun the head comes out flattened, ending in a long point.
+	t = clamp01((math.Atan(r.dy)*180/math.Pi - 4) / 24)
+	low := 1 - t*t*(3-2*t)
+	tip := []float64{1240, 368, 1364 + 700*low, 420, 1150, 470}
+	// The arm and luminaire face the viewer. A few slices give them depth.
+	const metre = 830 / headLen
+	for _, depth := range []float64{-0.16, 0, 0.16} {
+		t := (l.z + depth - r.z) / r.dz
+		if t <= 0.02 {
+			continue
+		}
+		u := 540 + ((r.x+r.dx*t-px)*-l.side-1.05)*metre
+		v := 505 - (r.y+r.dy*t-poleHeight)*metre
+		if u < 0 || u > 2100 || v < 200 || v > 800 {
+			continue
+		}
+		flat := 480 + (v-480)/(1-0.5*low)
+		if inside(lampHead, u, flat) || inside(lampCell, u, flat) || inside(lampNeck, u, flat) ||
+			(low > 0 && inside(tip, u, flat)) || (depth == 0 && onArm(u, v)) {
+			return true
+		}
+	}
+	return false
+}
+
+// surfaceAt finds what the camera sees at (sx, sy), in design units: a point on
+// the ground, a street facade or a gable end, with its normal.
+func surfaceAt(houses []house, sx, sy float64) (p, n v3, ok bool) {
+	a, b := (sx-camX)/camF, (camY-sy)/camF // x and height above the eye, per metre of depth
+	best := 90.0
+	if b < 0 {
+		if z := camH / -b; z < best {
+			best, p, n, ok = z, v3{a * z, 0.02, z}, v3{0, 1, 0}, true
+		}
+	}
+	for _, h := range houses {
+		sd := float64(h.side)
+		if a*sd > 1e-6 { // street facade
+			z := sd * h.x / a
+			if y := camH + b*z; z >= h.z0 && z <= h.z1 && z < best && y >= 0 && y <= h.h+0.04 {
+				best, p, n, ok = z, v3{sd * (h.x - 0.03), y, z}, v3{-sd, 0, 0}, true
+			}
+		}
+		x, y := a*h.z0*sd, camH+b*h.z0 // gable end
+		if h.z0 < best && x >= h.x && x <= h.x+7 && y >= 0 && y <= h.roofLine(x) {
+			best, p, n, ok = h.z0, v3{x * sd, y, h.z0 - 0.03}, v3{0, 0, -1}, true
+		}
+	}
+	return p, n, ok
+}
+
+// sunRay is the direction of the sun: its side follows the sun drawn on the
+// card, its height is the real one.
+func (s *scene) sunRay() (dx, rise, dz float64) {
+	sx, _ := solarScreenPosition(s.sky)
+	// A low sun grazes the walls, which stretches the shadows along them.
+	low := s.lowSun()
+	dx, dz = 1.5*(sx-camX)/camF, 0.7+1.0*low
+	n := math.Hypot(dx, dz)
+	return dx / n, math.Tan(rad(math.Max(0.6, math.Min(80, s.sky.Altitude)))), dz / n
+}
+
+// lowSun is 1 with the sun on the horizon and 0 from 28 degrees up.
+func (s *scene) lowSun() float64 {
+	t := clamp01((s.sky.Altitude - 4) / 24)
+	return 1 - t*t*(3-2*t)
+}
+
+// brightnessAt says how bright a small object at p looks: full only when the
+// sun really reaches it, dim in shade, under cloud and at twilight.
+func (s *scene) brightnessAt(p v3) float64 {
+	alt := s.sky.Altitude
+	daylight := clamp01((alt + 4) / 30)
+	if s.cond.precipitating() || (s.overcast && s.cond != condClear) || !s.sky.IsDay {
+		return 0.3 + 0.3*daylight
+	}
+	dx, rise, dz := s.sunRay()
+	r := ray{p.x, p.y, p.z, dx, rise, dz}
+	for _, h := range s.houses {
+		if h.blocks(r, eaveWave) {
+			return 0.35 + 0.3*daylight
+		}
+	}
+	return 0.55 + 0.45*clamp01(alt/20)
+}
+
+// applySunlight lights whatever the sun reaches and shades the rest, on the
+// ground and on the walls, with the outline of the opposite houses and poles.
+// At sunrise only the top of the walls catches the sun and everything below is
+// one soft shade; the line comes down as the sun climbs, until the light reaches
+// the street and the shadows on it become sharp.
+func (s *scene) applySunlight(houses []house) {
+	alt := s.sky.Altitude
+	if !s.sky.IsDay || alt <= -0.5 || s.snowing {
+		return
+	}
+	power := clamp01((alt + 0.5) / 4)
+	switch {
+	case s.cond.precipitating():
+		return
+	case s.overcast && s.cond != condClear:
+		power *= 0.12
+	}
+	hx, rise, hz := s.sunRay()
+	// Waves on the eave shadow get rounder as the sun climbs.
+	wave := 0.02 + 0.11*clamp01((alt-4)/34)
+
+	const res = 3.0 // mask pixels per design unit
+	w, h := int(cardW*res), int(math.Ceil(s.height*res))
+	// Red marks sunlit surface, green marks shaded surface.
+	mask := image.NewNRGBA(image.Rect(0, 0, w, h))
+	for py := 0; py < h; py++ {
+		for px := 0; px < w; px++ {
+			p, n, ok := surfaceAt(houses, (float64(px)+0.5)/res, (float64(py)+0.5)/res)
+			col := color.NRGBA{0, 0, 0, 255}
+			if ok {
+				r := ray{p.x, p.y, p.z, hx, rise, hz}
+				lit := n.x*hx+n.y*rise+n.z*hz > 0
+				for i := 0; lit && i < len(houses); i++ {
+					lit = !houses[i].blocks(r, wave)
+				}
+				for i := 0; lit && i < len(lamps); i++ {
+					lit = !poleBlocks(lamps[i], r)
+				}
+				if lit {
+					col.R = 255
+				} else {
+					col.G = 255
+				}
+			}
+			mask.SetNRGBA(px, py, col)
+		}
+	}
+	// Wide penumbra while the sun is low, crisp edges once it is high.
+	low := 1 - clamp01(alt/18)
+	soft := imaging.Blur(mask, res*(0.3+0.6*low*low))
+	big := imaging.Resize(soft, s.dc.Width(), int(float64(h)*s.S/res), imaging.Linear)
+
+	tint, _ := sunlightTint(alt)
+	img := s.dc.Image().(*image.RGBA)
+	b := img.Bounds().Intersect(big.Bounds())
+	warm := [3]float64{tint.r, tint.g, tint.b}
+	cool := [3]float64{0.50, 0.44, 0.34} // shade keeps some blue sky light
+	for y := b.Min.Y; y < b.Max.Y; y++ {
+		for x := b.Min.X; x < b.Max.X; x++ {
+			i := img.PixOffset(x, y)
+			p := img.Pix[i : i+4 : i+4]
+			m := big.PixOffset(x, y)
+			lit, shade := float64(big.Pix[m])/255*power, float64(big.Pix[m+1])/255*power
+			if p[3] == 0 || lit+shade == 0 {
+				continue
+			}
+			for k := 0; k < 3; k++ {
+				v := float64(p[k])
+				v += lit*(v*0.55*warm[k]+22*warm[k]*warm[k]) - shade*v*cool[k]*0.55
+				p[k] = uint8(math.Max(0, math.Min(float64(p[3]), v)))
+			}
+		}
+	}
+}
+
 // -------------------------------------------------------------- scene ----
 
 // drawStreet renders the street on its own opaque layer and then composites it,
@@ -1557,17 +1953,26 @@ func (c *card) drawStreet(sky SkyState, cond condKind, opacityMul float64) {
 		fogMul:  fogMul,
 		wet:     cond == condRain || cond == condStorm,
 		snowing: cond == condSnow,
+
+		overcast: cond != condClear || c.cover >= 1,
+		cond:     cond,
+		height:   c.H,
 	}
 
 	houses := buildHouses()
+	s.houses = houses
 	s.drawHorizon()
 	s.drawGround(c.H)
-	s.drawShadows(houses, c.H)
+	if !sky.IsDay {
+		s.drawShadows(houses, c.H) // moonlight only
+	}
 	s.drawRunningWater()
 	s.drawLightPools()
 	for _, hs := range houses {
 		s.drawHouse(hs)
+		s.drawRoofWater(hs) // nearer houses still cover it
 	}
+	s.applySunlight(houses)
 	// Street lamps also illuminate the street-facing walls, not just the road.
 	streetLayer := s.dc
 	facadeGlow := gg.NewContext(c.dc.Width(), c.dc.Height())
@@ -1703,59 +2108,38 @@ func rainLevel(code int) int {
 }
 
 // drawRunningWater draws the rain water on the road: thin trickles along the
-// gutters in light rain, a flooded, fast street in a storm.
+// gutters in light and moderate rain, a flooded street with torrents in a storm.
 func (s *scene) drawRunningWater() {
 	if s.rain == rainNone {
 		return
 	}
-	gutter := []float64{0, 0.45, 0.85, 2.3}[s.rain]
-	lines := []int{0, 3, 7, 18}[s.rain]
 	water := mixLamp(s.haze, color.NRGBA{176, 204, 228, 255}, 0.3+0.35*s.day)
 	foam := mixLamp(water, color.NRGBA{255, 255, 255, 255}, 0.6)
+	if s.rain == rainStorm {
+		s.drawFlood(water, foam)
+		return
+	}
+	gutter := []float64{0, 0.45, 0.85}[s.rain]
+	lines := []int{0, 3, 7}[s.rain]
 	const near, far = 9.0, 70.0
 
-	// ribbon is a wavy band of water flowing towards the viewer.
-	ribbon := func(x, width, phase float64, col color.NRGBA) {
-		var left, right []v3
-		for z := near; z <= far; z *= 1.02 {
-			wave := 0.09 * math.Sin(z*0.8+phase)
-			w := width * (0.75 + 0.25*math.Sin(z*0.9+phase*2))
-			left = append(left, v3{x + wave - w/2, 0.03, z})
-			right = append(right, v3{x + wave + w/2, 0.03, z})
-		}
-		for i := len(right) - 1; i >= 0; i-- {
-			left = append(left, right[i])
-		}
-		s.poly(col, left...)
-	}
-
-	if s.rain == rainStorm {
-		sheet := water
-		sheet.A = 165
-		s.poly(sheet, v3{-5.4, 0.02, near}, v3{-5.4, 0.02, far}, v3{5.4, 0.02, far}, v3{5.4, 0.02, near})
-	}
 	for _, sd := range []float64{-1, 1} {
 		body := water
 		body.A = 205
-		ribbon(sd*(5.3-gutter/2), gutter, sd*2, body)
+		s.ribbon(sd*(5.3-gutter/2), gutter, near, far, sd*2, 0.09, body)
 	}
 	// Streaks of reflected light that show the direction of the flow.
 	for i := 0; i < lines; i++ {
 		sd := float64(i%2*2 - 1)
-		spread := gutter
-		if s.rain == rainStorm {
-			spread = 5.0
-		}
-		x := sd * (5.1 - noise(i, 71)*spread)
 		col := foam
 		col.A = uint8(70 + 100*noise(i, 72))
-		ribbon(x, 0.08+0.22*noise(i, 73), float64(i)*1.7, col)
+		s.ribbon(sd*(5.1-noise(i, 71)*gutter), 0.08+0.22*noise(i, 73), near, far, float64(i)*1.7, 0.09, col)
 	}
 	// Splashes and foam.
-	for i := 0; i < []int{0, 30, 90, 320}[s.rain]; i++ {
+	for i := 0; i < []int{0, 30, 90}[s.rain]; i++ {
 		z := near + 36*noise(i, 81)*noise(i, 82)
 		x := -5.2 + 10.4*noise(i, 83)
-		if s.rain != rainStorm && math.Abs(x) < 3 {
+		if math.Abs(x) < 3 {
 			continue
 		}
 		col := foam
@@ -1764,6 +2148,102 @@ func (s *scene) drawRunningWater() {
 		s.dc.SetColor(col)
 		s.dc.DrawEllipse(p.x*s.S, p.y*s.S, camF*0.11/z*s.S, camF*0.03/z*s.S)
 		s.dc.Fill()
+	}
+}
+
+// ribbon is a meandering band of water with ragged edges, running towards the
+// viewer from far to near.
+func (s *scene) ribbon(x, width, near, far, phase, sway float64, col color.NRGBA) {
+	var left, right []v3
+	for z := near; z <= far; z *= 1.02 {
+		mid := x + sway*(math.Sin(z*0.55+phase)+0.5*math.Sin(z*1.43+phase*3))
+		l := width / 2 * (0.7 + 0.6*valueNoise(z*1.1, phase*7+3))
+		r := width / 2 * (0.7 + 0.6*valueNoise(z*1.1, phase*7+19))
+		left = append(left, v3{math.Max(-5.4, mid-l), 0.03, z})
+		right = append(right, v3{math.Min(5.4, mid+r), 0.03, z})
+	}
+	for i := len(right) - 1; i >= 0; i-- {
+		left = append(left, right[i])
+	}
+	s.poly(col, left...)
+}
+
+// drawFlood covers the road in storm water: a sheet that mirrors the sky, two
+// fast torrents by the curbs, braided streams crossing the middle, wave
+// crests, foam and the rings of the drops.
+func (s *scene) drawFlood(water, foam color.NRGBA) {
+	const near, far = 8.0, 90.0
+	alpha := func(c color.NRGBA, a float64) color.NRGBA {
+		c.A = uint8(math.Max(0, math.Min(255, a)))
+		return c
+	}
+	body := mixLamp(water, color.NRGBA{214, 232, 246, 255}, 0.25*s.day)
+	deep := mixLamp(water, color.NRGBA{18, 24, 34, 255}, 0.55)
+
+	// Sheet of water: nearly see-through up close, mirror-like far away.
+	for z := near; z < far; z *= 1.09 {
+		t := clamp01((z - near) / 45)
+		s.poly(alpha(mixLamp(deep, water, t), 118+110*t),
+			v3{-5.4, 0.02, z}, v3{-5.4, 0.02, z * 1.09}, v3{5.4, 0.02, z * 1.09}, v3{5.4, 0.02, z})
+	}
+	// Braided streams feeding the gutters.
+	for i := 0; i < 7; i++ {
+		x := -3.4 + 6.8*(float64(i)+0.5*noise(i, 61))/7
+		s.ribbon(x, 0.35+0.7*noise(i, 62), near, far, float64(i)*2.3, 0.45, alpha(body, 55+45*noise(i, 63)))
+		s.ribbon(x+0.18, 0.08+0.1*noise(i, 64), near, far, float64(i)*2.3, 0.45, alpha(foam, 45))
+	}
+	// Torrents: dark trough, bright body and churning foam inside.
+	for _, sd := range []float64{-1, 1} {
+		s.ribbon(sd*3.9, 3.0, near, far, sd*2, 0.22, alpha(deep, 150))
+		s.ribbon(sd*4.2, 2.2, near, far, sd*3, 0.2, alpha(body, 150))
+		for i := 0; i < 6; i++ {
+			k := i*2 + int(sd) + 2
+			s.ribbon(sd*(3.1+2.1*noise(k, 71)), 0.04+0.14*noise(k, 72), near, far, float64(k)*1.7, 0.2, alpha(foam, 40+70*noise(k, 73)))
+		}
+		// Water piling up against the curb.
+		s.ribbon(sd*5.25, 0.45, near, far, sd*9, 0.07, alpha(foam, 150))
+	}
+	// Wave crests: short rounded arcs bulging downstream, each with a dark trough
+	// behind and flecks of foam breaking off the front.
+	for i := 0; i < 90; i++ {
+		z := near + 40*noise(i, 31)*(0.35+0.65*noise(i, 32))
+		x := -4.9 + 9.8*noise(i, 33)
+		w, force := 0.18+0.3*noise(i, 34), 0.5
+		if i%3 != 0 { // most of them ride the torrents
+			x = (3.0 + 2.0*noise(i, 35)) * float64(i%2*2-1)
+			force = 1
+		}
+		var prev v3
+		for k := 0; k <= 8; k++ {
+			a := math.Pi * float64(k) / 8
+			p := v3{x - w*math.Cos(a), 0.06, z - 0.55*w*math.Sin(a)*(0.8+0.4*noise(i, k))}
+			if k > 0 {
+				edge := math.Sin(math.Pi * (float64(k) - 0.5) / 8) // fades at the tips
+				s.line3(alpha(deep, 130*force*edge), 0.1, v3{prev.x, prev.y, prev.z + 0.17}, v3{p.x, p.y, p.z + 0.17})
+				s.line3(alpha(foam, (90+120*noise(i, 36))*force*edge), 0.08, prev, p)
+			}
+			prev = p
+		}
+		for k := 0; k < 5; k++ {
+			f := project(v3{x + w*(noise(i, 41+k)-0.5)*1.6, 0.07, z - 0.55*w - 0.5*noise(i, 51+k)})
+			r := camF * (0.02 + 0.035*noise(i, 46+k)) / z
+			s.dc.SetColor(alpha(foam, 200*force))
+			s.dc.DrawEllipse(f.x*s.S, f.y*s.S, r*s.S, r*0.55*s.S)
+			s.dc.Fill()
+		}
+	}
+	// Rings and splashes where the drops hit.
+	for i := 0; i < 210; i++ {
+		z := near + 34*noise(i, 81)*noise(i, 82)
+		p := project(v3{-5.3 + 10.6*noise(i, 83), 0.05, z})
+		r := 0.08 + 0.22*noise(i, 84)
+		s.dc.SetColor(alpha(foam, 80+90*noise(i, 85)))
+		s.dc.SetLineWidth(0.4 * s.S)
+		s.dc.DrawEllipse(p.x*s.S, p.y*s.S, camF*r/z*s.S, camF*r*0.28/z*s.S)
+		s.dc.Stroke()
+		if i%4 == 0 {
+			s.line(alpha(foam, 190), 0.6, p, v2{p.x, p.y - camF*0.22/z})
+		}
 	}
 }
 
@@ -2341,14 +2821,16 @@ func makeWeatherRedesign(weather *WeatherResponse, l func(string) string, option
 	return renderNormalCard(weather, l, options)
 }
 
-// RenderWeatherToken renders the cached card for a button token in the
-// requested layout and remembers that layout for the next tap.
+// RenderWeatherToken draws a new card for a button token in the requested
+// layout, at the current time, and remembers that layout for the next tap.
 func RenderWeatherToken(token string, extended bool, l func(string) string) (string, error) {
 	resp, options, ok := GetCachedWeather(token)
 	if !ok {
 		return "", fmt.Errorf("weather card expired")
 	}
 	options.Extended = extended
+	// Never reuse the first render's clock: sun, shadows and lamps follow now.
+	options.Now = time.Time{}
 	path, err := MakeWeatherInterface(resp, l, options)
 	if err != nil {
 		return "", err
