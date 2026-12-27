@@ -790,7 +790,7 @@ func makeWeatherClassic(
 
 		if tempMax := daily.TemperatureMax; tempMax != nil {
 			im.DrawString(
-				fmt.Sprintf("Max: %d°", *tempMax),
+				fmt.Sprintf(l("weather.card.max"), *tempMax),
 				xStart,
 				yForecast+340,
 			)
@@ -798,7 +798,7 @@ func makeWeatherClassic(
 
 		if tempMin := daily.TemperatureMin; tempMin != nil {
 			im.DrawString(
-				fmt.Sprintf("Min: %d°", *tempMin),
+				fmt.Sprintf(l("weather.card.min"), *tempMin),
 				xStart,
 				yForecast+420,
 			)

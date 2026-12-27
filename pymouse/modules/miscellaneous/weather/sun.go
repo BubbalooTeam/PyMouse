@@ -163,7 +163,7 @@ func fallbackSky(local time.Time) SkyState {
 		st.IsDay = true
 		st.Frac = (h - 6) / 12
 		st.Altitude = 70*math.Sin(math.Pi*st.Frac) - 0.8
-		st.Azimuth = 90 + 180*st.Frac
+		st.Azimuth = math.Mod(90-180*st.Frac+360, 360) // passa pelo norte
 		return st
 	}
 	if h > 18 {

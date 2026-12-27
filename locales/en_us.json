@@ -515,6 +515,25 @@
         "back": "Back",
         "save-location": "Save Location",
         "location-saved": "Location saved: %s",
+        "card": {
+            "humidity": "Humidity",
+            "wind": "Wind",
+            "feelslike": "Feels like",
+            "civil": "Civil Defense",
+            "rain_chart": "RAIN (%s)",
+            "rain_today": "Rain today: %.1f %s",
+            "extended": "Extended",
+            "today_title": "Today",
+            "temp_label": "Temperature (%s)",
+            "today": "Today",
+            "minmax": "%d° - %d°",
+            "hottest": "Hottest: %s",
+            "coldest": "Coldest: %s",
+            "extend": "Extend",
+            "back": "Back",
+            "max": "Max: %d°",
+            "min": "Min: %d°"
+        },
         "checkers": {
             "location-not-found": "<b>Location not found.</b>",
             "location-not-provided": "<b>No location was provided to me.</b>\n\n<b>Usage:</b> <code>/weather São Paulo</code>"

@@ -512,6 +512,25 @@
         "back": "Voltar",
         "save-location": "Salvar Local",
         "location-saved": "Local salvo: %s",
+        "card": {
+            "humidity": "Umidade",
+            "wind": "Vento",
+            "feelslike": "Sensação térmica",
+            "civil": "Defesa Civil",
+            "rain_chart": "CHUVA (%s)",
+            "rain_today": "Chuva hoje: %.1f %s",
+            "extended": "Estendido",
+            "today_title": "Hoje",
+            "temp_label": "Temperatura (%s)",
+            "today": "Hoje",
+            "minmax": "%d° - %d°",
+            "hottest": "Mais quente: %s",
+            "coldest": "Mais frio: %s",
+            "extend": "Extender",
+            "back": "Voltar",
+            "max": "Máx: %d°",
+            "min": "Min: %d°"
+        },
         "checkers": {
             "location-not-found": "<b>Localização não encontrada.</b>",
             "location-not-provided": "<b>A localização não foi fornecida para mim.</b>\n\n<b>Uso:</b> <code>/weather São Paulo</code>"
