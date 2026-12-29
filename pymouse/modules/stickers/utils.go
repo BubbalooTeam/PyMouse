@@ -15,6 +15,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/exec"
@@ -477,6 +478,17 @@ func addOrCreatePack(ctx context.Context, bot *telego.Bot, userID int64, packID,
 	}
 	if !isUnknownPackError(err) {
 		return false, err
+	}
+	if file := sticker.Sticker.File; file != nil {
+		seeker, ok := file.(interface {
+			Seek(int64, int) (int64, error)
+		})
+		if !ok {
+			return false, errors.New("could not reuse sticker file")
+		}
+		if _, err := seeker.Seek(0, io.SeekStart); err != nil {
+			return false, fmt.Errorf("could not rewind sticker file: %w", err)
+		}
 	}
 	err = bot.CreateNewStickerSet(ctx, &telego.CreateNewStickerSetParams{
 		UserID:      userID,
