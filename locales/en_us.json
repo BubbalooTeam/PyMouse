@@ -213,6 +213,9 @@
             },
             "stickers": {
                 "stickers": "The Stickers module lets you copy stickers, photos, videos and GIFs into your own sticker packs. Reply to a sticker or photo with /steal to add it to a pack; reply to a sticker from any set with /stealpack to copy the whole set.\n\n<b>Main commands:</b>\n- /steal | /kang [pack name or index] [emoji]: Adds the replied sticker or photo to one of your packs (your default one if no name or index is given).\n- /stealpack | /kangpack [pack name or index]: Copies every sticker from the replied sticker's set into the selected pack.\n- /getsticker: Sends the replied sticker back as a plain file, with its emoji, file ID and source pack.\n- /delsticker [pack title or index]: Removes the replied sticker from the specified pack (or its source pack if omitted).\n- /mypacks: Lists your tracked sticker packs.\n- /switch [index or name]: Sets your default pack.\n- /delpack [index or name]: Deletes one of your tracked packs entirely."
+            },
+            "web": {
+                "web": "The Web module lets you look up IP/domain details, query WHOIS records, and normalize URLs.\n\n<b>Main commands:</b>\n- /ip | /ipinfo [ip or domain]: Looks up information for an IP address or domain.\n- /url [url]: Normalizes a URL.\n- /whois [domain]: Looks up WHOIS information for a domain."
             }
         },
         "titles": {
@@ -242,6 +245,9 @@
             },
             "stickers": {
                 "stickers": "Stickers"
+            },
+            "web": {
+                "web": "Web"
             },
             "miscellaneous": {
                 "miscellaneous": "Miscellaneous",
@@ -537,6 +543,51 @@
         "checkers": {
             "location-not-found": "<b>Location not found.</b>",
             "location-not-provided": "<b>No location was provided to me.</b>\n\n<b>Usage:</b> <code>/weather São Paulo</code>"
+        }
+    },
+    "web": {
+        "web": "Web",
+        "summary": "IP, WHOIS, and URL utilities",
+        "description": "Look up IP/domain details, query WHOIS records, and normalize URLs.",
+        "ip": {
+            "title": "IP Information",
+            "usage": "<b>Usage:</b> <code>/ip [ip or domain]</code>",
+            "invalid": "<b>No valid IP addresses or domains found.</b>",
+            "no-info": "No information found for %s.",
+            "bogon": "The provided IP address %s is a <i>bogon</i> IP address, meaning it is either not in use or reserved for special use.",
+            "select": "Please select an IP address:",
+            "fields": {
+                "ip": "IP",
+                "hostname": "Hostname",
+                "city": "City",
+                "region": "Region",
+                "country": "Country",
+                "loc": "Location",
+                "org": "Organization",
+                "postal": "Postal",
+                "timezone": "Timezone"
+            }
+        },
+        "url": {
+            "title": "URL Normalization",
+            "usage": "<b>Usage:</b> <code>/url [url]</code>",
+            "invalid": "<b>I couldn't normalize this URL: %s</b>",
+            "already-normalized": "This URL is already normalized: %s",
+            "input": "Input",
+            "normalized": "Normalized"
+        },
+        "whois": {
+            "title": "WHOIS Information",
+            "usage": "<b>Usage:</b> <code>/whois [domain]</code>",
+            "invalid": "<b>A valid domain name is required.</b>",
+            "no-info": "No WHOIS information found for %s.",
+            "fields": {
+                "Domain Name": "Domain Name",
+                "Registrar": "Registrar",
+                "Creation Date": "Creation Date",
+                "Expiration Date": "Expiration Date",
+                "Name Servers": "Name Servers"
+            }
         }
     },
     "youtube-dl": {

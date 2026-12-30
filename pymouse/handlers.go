@@ -17,6 +17,7 @@ import (
 	"pymouse/pymouse/modules/statsfm"
 	"pymouse/pymouse/modules/stickers"
 	"pymouse/pymouse/modules/sudoers"
+	"pymouse/pymouse/modules/web"
 	"sort"
 	"strings"
 
@@ -40,6 +41,7 @@ var (
 		"stickers":      stickers.LoadModule,
 		"statsfm":       statsfm.LoadModule,
 		"sudoers":       sudoers.LoadModules,
+		"web":           web.LoadModule,
 	}
 )
 
