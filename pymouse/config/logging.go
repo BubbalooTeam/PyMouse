@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/getsentry/sentry-go"
-	sentrylogrus "github.com/getsentry/sentry-go/logrus"
 	"github.com/sirupsen/logrus"
 )
 
@@ -25,7 +24,41 @@ const (
 	TimeLogFormatter = "02/01/2006 15:04:05"
 )
 
-var sentryHook sentrylogrus.Hook
+type sentryEventHook struct {
+	client *sentry.Client
+	hub    *sentry.Hub
+}
+
+func (hook *sentryEventHook) Levels() []logrus.Level {
+	return []logrus.Level{logrus.WarnLevel, logrus.ErrorLevel, logrus.FatalLevel, logrus.PanicLevel}
+}
+
+func (hook *sentryEventHook) Fire(entry *logrus.Entry) error {
+	level := sentry.LevelError
+	switch entry.Level {
+	case logrus.WarnLevel:
+		level = sentry.LevelWarning
+	case logrus.FatalLevel, logrus.PanicLevel:
+		level = sentry.LevelFatal
+	}
+
+	event := hook.client.EventFromMessage(entry.Message, level)
+	event.Timestamp = entry.Time
+	if len(entry.Data) > 0 {
+		event.Contexts["log"] = sentry.Context(entry.Data)
+	}
+	if err, ok := entry.Data[logrus.ErrorKey].(error); ok {
+		event.SetException(err, -1)
+	}
+	hook.hub.CaptureEvent(event)
+	return nil
+}
+
+func (hook *sentryEventHook) Flush(timeout time.Duration) bool {
+	return hook.client.Flush(timeout)
+}
+
+var sentryHook *sentryEventHook
 
 func (hook *fileHook) Levels() []logrus.Level {
 	return logrus.AllLevels
@@ -106,21 +139,22 @@ func ConfigureSentry() error {
 		return nil
 	}
 
-	hook, err := sentrylogrus.NewLogHook(
-		[]logrus.Level{logrus.WarnLevel, logrus.ErrorLevel, logrus.FatalLevel, logrus.PanicLevel},
-		sentry.ClientOptions{
-			Dsn:              dsn,
-			Environment:      strings.TrimSpace(os.Getenv("SENTRY_ENVIRONMENT")),
-			Release:          strings.TrimSpace(os.Getenv("SENTRY_RELEASE")),
-			AttachStacktrace: true,
-		},
-	)
+	client, err := sentry.NewClient(sentry.ClientOptions{
+		Dsn:              dsn,
+		Environment:      strings.TrimSpace(os.Getenv("SENTRY_ENVIRONMENT")),
+		Release:          strings.TrimSpace(os.Getenv("SENTRY_RELEASE")),
+		AttachStacktrace: true,
+	})
 	if err != nil {
 		return err
 	}
 
+	hook := &sentryEventHook{client: client, hub: sentry.NewHub(client, sentry.NewScope())}
 	sentryHook = hook
 	logrus.AddHook(hook)
+	logrus.RegisterExitHandler(func() {
+		FlushSentry(2 * time.Second)
+	})
 	return nil
 }
 
