@@ -15,6 +15,7 @@ import (
 	"github.com/mymmrac/telego"
 	"github.com/mymmrac/telego/telegohandler"
 	"github.com/mymmrac/telego/telegoutil"
+	"github.com/sirupsen/logrus"
 )
 
 func packKeyboard(l func(string) string, packID string) *telego.InlineKeyboardMarkup {
@@ -146,7 +147,7 @@ func Steal(ctx *telegohandler.Context, update telego.Update) error {
 }
 
 // StealPack copies every sticker from the replied-to sticker's set into one
-// of the caller's packs: /stealpack | /kangpack [pack name].
+// of the caller's packs: /stealpack | /kangpack [pack name] (default if omitted).
 func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 	bot := ctx.Bot()
 	msg := update.Message
@@ -173,18 +174,22 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 		return nil
 	}
 
+	userID := msg.From.ID
 	title := normalizePackTitle(utils.GetArgs(update))
+	var packs []models.StickerPack
 	if title == "" {
-		bot.SendMessage(ctx, &telego.SendMessageParams{
-			ChatID:          telegoutil.ID(msg.Chat.ID),
-			Text:            l("stickers.stealpack.usage"),
-			ParseMode:       "HTML",
-			ReplyParameters: &telego.ReplyParameters{MessageID: msg.MessageID},
-		})
-		return nil
-	}
-	if index, parseErr := strconv.Atoi(title); parseErr == nil {
-		packs := validUserPacks(ctx, bot, msg.From.ID)
+		packs = validUserPacks(ctx, bot, userID)
+		for _, pack := range packs {
+			if pack.IsDefault {
+				title = pack.Title
+				break
+			}
+		}
+		if title == "" {
+			title = defaultPackTitle(msg.From.FirstName, len(packs)+1)
+		}
+	} else if index, parseErr := strconv.Atoi(title); parseErr == nil {
+		packs = validUserPacks(ctx, bot, userID)
 		if index < 1 || index > len(packs) {
 			bot.SendMessage(ctx, &telego.SendMessageParams{
 				ChatID:    telegoutil.ID(msg.Chat.ID),
@@ -199,7 +204,6 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 		title = packs[index-1].Title
 	}
 
-	userID := msg.From.ID
 	status, _ := bot.SendMessage(ctx, &telego.SendMessageParams{
 		ChatID:          telegoutil.ID(msg.Chat.ID),
 		Text:            l("stickers.stealpack.working"),
@@ -335,6 +339,11 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 			return nil
 		default:
 			skipped++
+			logrus.WithFields(logrus.Fields{
+				"pack_id":        packID,
+				"sticker_index":  i + 1,
+				"file_unique_id": source.FileUniqueID,
+			}).WithError(opErr).Warn("Failed to copy sticker into pack")
 		}
 		if stoppedFull {
 			break
@@ -605,7 +614,7 @@ func copyStickerBatch(
 	stickers []telego.Sticker,
 ) (int, int, error) {
 	added, skipped := 0, 0
-	for _, source := range stickers {
+	for index, source := range stickers {
 		emoji := source.Emoji
 		if emoji == "" {
 			emoji = defaultEmoji
@@ -635,6 +644,11 @@ func copyStickerBatch(
 				return 0, 0, err
 			}
 			skipped++
+			logrus.WithFields(logrus.Fields{
+				"pack_id":        packID,
+				"sticker_index":  index + 1,
+				"file_unique_id": source.FileUniqueID,
+			}).WithError(err).Warn("Failed to copy sticker into pack")
 		} else {
 			added++
 		}

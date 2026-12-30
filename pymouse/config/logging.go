@@ -5,7 +5,10 @@ import (
 	"io"
 	"os"
 	"strings"
+	"time"
 
+	"github.com/getsentry/sentry-go"
+	sentrylogrus "github.com/getsentry/sentry-go/logrus"
 	"github.com/sirupsen/logrus"
 )
 
@@ -21,6 +24,8 @@ type fileHook struct {
 const (
 	TimeLogFormatter = "02/01/2006 15:04:05"
 )
+
+var sentryHook sentrylogrus.Hook
 
 func (hook *fileHook) Levels() []logrus.Level {
 	return logrus.AllLevels
@@ -93,4 +98,35 @@ func ConfigureLogging() error {
 	logrus.SetReportCaller(true)
 	logrus.SetFormatter(&CustomFormatter{})
 	return nil
+}
+
+func ConfigureSentry() error {
+	dsn := strings.TrimSpace(os.Getenv("SENTRY_DSN"))
+	if dsn == "" {
+		return nil
+	}
+
+	hook, err := sentrylogrus.NewLogHook(
+		[]logrus.Level{logrus.WarnLevel, logrus.ErrorLevel, logrus.FatalLevel, logrus.PanicLevel},
+		sentry.ClientOptions{
+			Dsn:              dsn,
+			Environment:      strings.TrimSpace(os.Getenv("SENTRY_ENVIRONMENT")),
+			Release:          strings.TrimSpace(os.Getenv("SENTRY_RELEASE")),
+			AttachStacktrace: true,
+		},
+	)
+	if err != nil {
+		return err
+	}
+
+	sentryHook = hook
+	logrus.AddHook(hook)
+	return nil
+}
+
+func FlushSentry(timeout time.Duration) bool {
+	if sentryHook == nil {
+		return true
+	}
+	return sentryHook.Flush(timeout)
 }

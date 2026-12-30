@@ -6,6 +6,8 @@ require (
 	github.com/PuerkitoBio/goquery v1.14.0
 	github.com/cavaliergopher/grab/v3 v3.0.1
 	github.com/disintegration/imaging v1.6.2
+	github.com/getsentry/sentry-go v0.50.1
+	github.com/getsentry/sentry-go/logrus v0.50.1
 	github.com/fogleman/gg v1.3.0
 	github.com/go-co-op/gocron/v2 v2.23.2
 	github.com/google/uuid v1.6.0

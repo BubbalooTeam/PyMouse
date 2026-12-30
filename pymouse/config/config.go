@@ -36,12 +36,16 @@ var (
 )
 
 func init() {
+	envErr := godotenv.Load()
 	err := ConfigureLogging()
 	if err != nil {
 		logrus.Errorf("Error in configuring your logger: %v", err)
 	}
-	if err = godotenv.Load(); err != nil {
-		logrus.Fatalf("Error loading .env file: %v", err)
+	if envErr != nil {
+		logrus.Fatalf("Error loading .env file: %v", envErr)
+	}
+	if err = ConfigureSentry(); err != nil {
+		logrus.Errorf("Error in configuring Sentry: %v", err)
 	}
 	BotToken = os.Getenv("BOT_TOKEN")
 	if BotToken == "" {

@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"strings"
 	"syscall"
+	"time"
 
 	"github.com/lrstanley/go-ytdlp"
 	"github.com/mymmrac/telego"
@@ -23,6 +24,8 @@ import (
 )
 
 func main() {
+	defer config.FlushSentry(2 * time.Second)
+
 	database.InitDB()
 
 	logrus.Info("[CompileLocales]: Loading localization files...")

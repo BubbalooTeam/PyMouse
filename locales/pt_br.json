@@ -443,7 +443,7 @@
             "success": "<b>Adesivo roubado com sucesso!</b>\n<b>Emoji:</b> %s\n\n<i>O pacote pode ser acessado clicando no botão abaixo.</i>"
         },
         "stealpack": {
-            "usage": "<b>Responda a um adesivo do pacote de origem e informe o nome ou índice do pacote de destino.</b>\n\n<b>Uso:</b> <code>/stealpack [nome ou índice do pacote]</code>",
+            "usage": "<b>Responda a um adesivo do pacote de origem. O pacote padrão será usado se nenhum destino for informado.</b>\n\n<b>Uso:</b> <code>/stealpack [nome ou índice do pacote]</code>",
             "not-found": "<b>Não encontrei um pacote com esse índice:</b> <code>%s</code>",
             "working": "<b>Roubando pacote de adesivos...</b>",
             "progress": "<b>Roubando pacote de adesivos...</b> <code>%d/%d</code>",

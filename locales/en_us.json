@@ -446,7 +446,7 @@
             "success": "<b>Sticker stolen successfully!</b>\n<b>Emoji:</b> %s\n\n<i>Click the button below to access the pack.</i>"
         },
         "stealpack": {
-            "usage": "<b>Reply to a sticker from the source pack, and give the destination pack name or index.</b>\n\n<b>Usage:</b> <code>/stealpack [pack name or index]</code>",
+            "usage": "<b>Reply to a sticker from the source pack. Your default pack is used when no destination is given.</b>\n\n<b>Usage:</b> <code>/stealpack [pack name or index]</code>",
             "not-found": "<b>Could not find a pack with this index:</b> <code>%s</code>",
             "working": "<b>Stealing sticker pack...</b>",
             "progress": "<b>Stealing sticker pack...</b> <code>%d/%d</code>",
