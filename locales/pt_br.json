@@ -616,6 +616,13 @@
             "download-failed": "Não consegui baixar essa publicação do TikTok."
         }
     },
+    "instagram-dl": {
+        "checkers": {
+            "no-args": "Envie o link da publicação do Instagram que deseja baixar.\n\n<b>Uso:</b> <code>/instagram [URL]</code>",
+            "invalid-url": "O link informado não parece ser uma URL do Instagram.",
+            "download-failed": "Não consegui baixar essa publicação do Instagram."
+        }
+    },
     "experiments": {
         "saved": "<code>%s</code> salvo: %s.",
         "not-saved": "<code>%s</code> não foi salvo. Tente novamente.",

@@ -619,6 +619,13 @@
             "download-failed": "I couldn't download this TikTok post."
         }
     },
+    "instagram-dl": {
+        "checkers": {
+            "no-args": "Send the Instagram post link you want to download.\n\n<b>Usage:</b> <code>/instagram [URL]</code>",
+            "invalid-url": "The provided link does not appear to be an Instagram URL.",
+            "download-failed": "I couldn't download this Instagram post."
+        }
+    },
     "experiments": {
         "saved": "<code>%s</code> saved: %s.",
         "not-saved": "<code>%s</code> was not saved. Please try again.",

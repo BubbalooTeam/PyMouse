@@ -3,8 +3,6 @@ package tiktok
 import (
 	"context"
 	"fmt"
-	"html"
-	"net/http"
 	"net/url"
 	"os"
 	"os/exec"
@@ -15,8 +13,10 @@ import (
 	"sync"
 	"time"
 
+	"pymouse/pymouse/helpers/rapidhttp"
+	"pymouse/pymouse/modules/medialib"
+
 	"github.com/lrstanley/go-ytdlp"
-	"github.com/mymmrac/telego"
 )
 
 const (
@@ -31,27 +31,7 @@ const (
 var tikTokPostIDPattern = regexp.MustCompile(`/(?:photo|video)/(\d+)`)
 var galleryDLPhotoDownload = sync.Mutex{}
 
-type MediaKind uint8
-
-const (
-	MediaPhoto MediaKind = iota + 1
-	MediaVideo
-)
-
-type MediaFile struct {
-	Path string
-	Kind MediaKind
-}
-
-type Download struct {
-	Directory   string
-	SourceURL   string
-	Description string
-	Caption     string
-	Files       []MediaFile
-}
-
-func DownloadPost(ctx context.Context, url string) (*Download, error) {
+func DownloadPost(ctx context.Context, url string) (*medialib.Download, error) {
 	url, err := resolveTikTokURL(ctx, url)
 	if err != nil {
 		return nil, err
@@ -97,7 +77,7 @@ func DownloadPost(ctx context.Context, url string) (*Download, error) {
 		return nil, err
 	}
 	sort.Strings(paths)
-	download := &Download{Directory: postDir, SourceURL: url, Files: make([]MediaFile, 0, len(paths))}
+	download := &medialib.Download{Directory: postDir, SourceURL: url, Files: make([]medialib.MediaFile, 0, len(paths))}
 	var photos []string
 	var audio string
 	for _, path := range paths {
@@ -105,10 +85,10 @@ func DownloadPost(ctx context.Context, url string) (*Download, error) {
 		if err != nil || !info.Mode().IsRegular() {
 			continue
 		}
-		kind, ok := mediaKind(path)
+		kind, ok := medialib.ClassifyMediaKind(path)
 		if ok {
-			download.Files = append(download.Files, MediaFile{Path: path, Kind: kind})
-			if kind == MediaPhoto {
+			download.Files = append(download.Files, medialib.MediaFile{Path: path, Kind: kind})
+			if kind == medialib.MediaPhoto {
 				photos = append(photos, path)
 			}
 		} else if ext := strings.ToLower(filepath.Ext(path)); ext == ".mp3" || ext == ".m4a" {
@@ -120,7 +100,7 @@ func DownloadPost(ctx context.Context, url string) (*Download, error) {
 		if err := createSlideshow(ctx, photos, audio, slideshow); err != nil {
 			return nil, err
 		}
-		download.Files = append([]MediaFile{{Path: slideshow, Kind: MediaVideo}}, download.Files...)
+		download.Files = append([]medialib.MediaFile{{Path: slideshow, Kind: medialib.MediaVideo}}, download.Files...)
 	}
 	if len(download.Files) == 0 {
 		return nil, fmt.Errorf("yt-dlp returned no TikTok media files")
@@ -131,7 +111,7 @@ func DownloadPost(ctx context.Context, url string) (*Download, error) {
 			download.Description = strings.TrimSpace(*info.Description)
 		}
 	}
-	download.Caption = makeCaption(download.Description)
+	download.Caption = medialib.MakeCaption(download.Description)
 	return download, nil
 }
 
@@ -208,7 +188,7 @@ func hasDownloadedPhotos(dir string) bool {
 		return false
 	}
 	for _, path := range paths {
-		if kind, ok := mediaKind(path); ok && kind == MediaPhoto {
+		if kind, ok := medialib.ClassifyMediaKind(path); ok && kind == medialib.MediaPhoto {
 			if info, err := os.Stat(path); err == nil && info.Mode().IsRegular() && info.Size() > 0 {
 				return true
 			}
@@ -222,19 +202,26 @@ func resolveTikTokURL(ctx context.Context, rawURL string) (string, error) {
 	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
 		return "", fmt.Errorf("invalid TikTok URL: %q", rawURL)
 	}
-	client := &http.Client{Timeout: 15 * time.Second}
-	request, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
-	if err != nil {
-		return "", err
-	}
-	request.Header.Set("User-Agent", userAgent)
-	request.Header.Set("Range", requestRange)
-	response, err := client.Do(request)
+
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	response, err := rapidhttp.Request(rapidhttp.GetHTTPClient(), rapidhttp.HTTPStruct{
+		Method:  "GET",
+		URL:     parsed.String(),
+		Context: ctx,
+		Headers: map[string]string{
+			"User-Agent": userAgent,
+			"Range":      requestRange,
+		},
+	})
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve TikTok short URL: %w", err)
 	}
 	defer response.Body.Close()
-	if response.Request != nil && response.Request.URL != nil && strings.Contains(strings.ToLower(response.Request.URL.Host), "tiktok.com") {
+
+	if response.Request != nil && response.Request.URL != nil &&
+		strings.Contains(strings.ToLower(response.Request.URL.Host), "tiktok.com") {
 		return response.Request.URL.String(), nil
 	}
 	return parsed.String(), nil
@@ -280,40 +267,4 @@ func downloadPhotos(ctx context.Context, outputDir, url string) ([]string, error
 		}
 	}
 	return metadata, nil
-}
-
-func mediaKind(path string) (MediaKind, bool) {
-	switch strings.ToLower(filepath.Ext(path)) {
-	case ".jpg", ".jpeg", ".png", ".webp":
-		return MediaPhoto, true
-	case ".mp4", ".m4v", ".mov", ".webm":
-		return MediaVideo, true
-	default:
-		return 0, false
-	}
-}
-
-func makeCaption(description string) string {
-	description = strings.TrimSpace(description)
-	if runes := []rune(description); len(runes) > 1024 {
-		description = string(runes[:1023]) + "…"
-	}
-	return html.EscapeString(description)
-}
-
-func (m MediaFile) ToInputMedia(caption string) (telego.InputMedia, error) {
-	file, err := os.Open(m.Path)
-	if err != nil {
-		return nil, err
-	}
-	input := telego.InputFile{File: file}
-	switch m.Kind {
-	case MediaPhoto:
-		return &telego.InputMediaPhoto{Type: telego.MediaTypePhoto, Media: input, Caption: caption, ParseMode: "HTML"}, nil
-	case MediaVideo:
-		return &telego.InputMediaVideo{Type: telego.MediaTypeVideo, Media: input, Caption: caption, ParseMode: "HTML"}, nil
-	default:
-		_ = file.Close()
-		return nil, fmt.Errorf("unsupported TikTok media kind: %d", m.Kind)
-	}
 }

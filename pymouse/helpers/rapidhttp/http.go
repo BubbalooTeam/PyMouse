@@ -3,69 +3,72 @@ package rapidhttp
 import (
 	"bytes"
 	"context"
-	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
 	"pymouse/pymouse/config"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/imroc/req/v3"
 	"github.com/sirupsen/logrus"
-	"golang.org/x/net/http2"
 )
+
+const defaultUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 
 var (
-	HTTPTransport *http.Transport
+	HTTPTransport http.RoundTripper
 	HTTPClient    *http.Client
+
+	setupOnce sync.Once
 )
 
-func GetHTTPTransport() *http.Transport {
-	HTTPTransport = &http.Transport{
-		TLSClientConfig: &tls.Config{
-			InsecureSkipVerify: true,
-		},
+// browserTransport garante um User-Agent de navegador quando quem chama não define um.
+type browserTransport struct {
+	base http.RoundTripper
+}
+
+func (t browserTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	if r.Header.Get("User-Agent") == "" {
+		r = r.Clone(r.Context())
+		r.Header.Set("User-Agent", defaultUserAgent)
 	}
+	return t.base.RoundTrip(r)
+}
+
+func setup() {
+	// ImpersonateChrome imita o TLS e o HTTP/2 do Chrome.
+	client := req.C().
+		ImpersonateChrome().
+		DisableAutoDecode().
+		EnableInsecureSkipVerify() // mesmo comportamento do código anterior
+
 	if config.Socks5Proxy != "" {
-		ProxyURL, err := url.Parse(config.Socks5Proxy)
-		if err != nil {
+		if _, err := url.Parse(config.Socks5Proxy); err != nil {
 			logrus.Errorf("An error occurred while parsing your proxy while trying to configure the common HTTPClient: %v", err)
-			err = http2.ConfigureTransport(HTTPTransport)
-			if err != nil {
-				logrus.Errorf("An error occurred while trying to configure the common HTTPClient: %v", err)
-				return nil
-			}
-			return HTTPTransport
+		} else {
+			client.SetProxyURL(config.Socks5Proxy)
 		}
-		HTTPTransport = &http.Transport{
-			Proxy: http.ProxyURL(ProxyURL),
-			TLSClientConfig: &tls.Config{
-				InsecureSkipVerify: true,
-			},
-		}
-	}
-	err := http2.ConfigureTransport(HTTPTransport)
-	if err != nil {
-		logrus.Errorf("An error occurred while trying to configure the common HTTPClient: %v", err)
-		return nil
 	}
 
+	HTTPTransport = browserTransport{base: client.GetTransport()}
+	// Sem cookie jar: nenhuma sessão é compartilhada entre requisições.
+	HTTPClient = &http.Client{
+		Transport: HTTPTransport,
+		Timeout:   15 * time.Second,
+	}
+}
+
+func GetHTTPTransport() http.RoundTripper {
+	setupOnce.Do(setup)
 	return HTTPTransport
 }
 
 func GetHTTPClient() *http.Client {
-	HTTPTransport = GetHTTPTransport()
-	if HTTPTransport != nil {
-		HTTPClient = &http.Client{
-			Transport: HTTPTransport,
-			Timeout:   time.Duration(15) * time.Second,
-		}
-		return HTTPClient
-	}
-	return &http.Client{
-		Timeout: time.Duration(15) * time.Second,
-	}
+	setupOnce.Do(setup)
+	return HTTPClient
 }
 
 func Request(Client *http.Client, HTTPParams HTTPStruct) (*http.Response, error) {
@@ -100,12 +103,9 @@ func Request(Client *http.Client, HTTPParams HTTPStruct) (*http.Response, error)
 			logrus.Errorf("Error in creating a new request: %v", err)
 			return nil, err
 		}
-		if HTTPParams.Headers != nil {
-			for k, v := range HTTPParams.Headers {
-				request.Header.Set(k, v)
-			}
+		for k, v := range HTTPParams.Headers {
+			request.Header.Set(k, v)
 		}
-
 		return Client.Do(request)
 	}
 
@@ -114,12 +114,8 @@ func Request(Client *http.Client, HTTPParams HTTPStruct) (*http.Response, error)
 		logrus.Errorf("Error in creating a new request: %v", err)
 		return nil, err
 	}
-
-	if HTTPParams.Headers != nil {
-		for k, v := range HTTPParams.Headers {
-			request.Header.Set(k, v)
-		}
+	for k, v := range HTTPParams.Headers {
+		request.Header.Set(k, v)
 	}
-
 	return Client.Do(request)
 }

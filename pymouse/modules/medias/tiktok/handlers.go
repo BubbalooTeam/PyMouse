@@ -10,6 +10,7 @@ import (
 	"pymouse/pymouse/helpers/i18n"
 	"pymouse/pymouse/helpers/telegram"
 	"pymouse/pymouse/helpers/utils"
+	"pymouse/pymouse/modules/medialib"
 
 	"github.com/mymmrac/telego"
 	"github.com/mymmrac/telego/telegohandler"
@@ -79,7 +80,7 @@ func TikTokDLHandler(ctx *telegohandler.Context, update telego.Update) error {
 			if start == 0 {
 				caption = download.Caption
 			}
-			if batch[0].Kind == MediaPhoto {
+			if batch[0].Kind == medialib.MediaPhoto {
 				_, err = bot.SendPhoto(ctx, &telego.SendPhotoParams{
 					ChatID:          telegoutil.ID(update.Message.Chat.ID),
 					Photo:           telego.InputFile{File: file},
