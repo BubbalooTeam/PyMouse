@@ -28,6 +28,7 @@ var (
 // minRetryAt ignora datas de retry absurdas antigas (ex. zero time do Go
 // persistido como 0001 no MongoDB) para não travar o scheduler.
 var minRetryAt = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+var relayMu sync.Mutex
 
 // normalizeRetryAt trata datas de retry inválidas/antigas como se não houvesse
 // retry agendado, evitando que o catálogo fique travado por valores residuais
@@ -197,43 +198,31 @@ func deviceCatalogNeedsUpdate(now time.Time) bool {
 }
 
 func DeviceBatchRelay() {
-	deviceBatchMu.Lock()
-	defer deviceBatchMu.Unlock()
+	if !relayMu.TryLock() {
+		return
+	}
+	defer relayMu.Unlock()
 
 	relay := repositories.GetDeviceBatchRelay()
-	if relay.NextToRun == "" {
+	runSpecs := relay.NextToRun == "specs"
+
+	if runSpecs {
 		relay.NextToRun = "catalog"
+	} else {
+		relay.NextToRun = "specs"
+	}
+	if err := repositories.SaveDeviceBatchRelay(relay); err != nil {
+		logrus.Errorf("Failed to save GSMArena batch relay state: %v", err)
 	}
 
-	now := time.Now()
-
-	if relay.NextToRun == "catalog" {
-		relay.NextToRun = "specs"
-		if err := repositories.SaveDeviceBatchRelay(relay); err != nil {
-			logrus.Errorf("Failed to save GSMArena batch relay state (catalog->specs): %v", err)
-		}
-		if gsmarenaUpdateCatalogBatch != nil {
-			RefreshDeviceCatalogBatch(gsmarenaUpdateCatalogBatch)
-		}
-	} else {
-		if deviceCatalogNeedsUpdate(now) {
-			relay.NextToRun = "specs"
-			if err := repositories.SaveDeviceBatchRelay(relay); err != nil {
-				logrus.Errorf("Failed to save GSMArena batch relay state (specs deferred for catalog): %v", err)
-			}
-			logrus.Warn("GSMArena specs batch deferred: catalog needs update")
-			if gsmarenaUpdateCatalogBatch != nil {
-				RefreshDeviceCatalogBatch(gsmarenaUpdateCatalogBatch)
-			}
-			return
-		}
-		relay.NextToRun = "catalog"
-		if err := repositories.SaveDeviceBatchRelay(relay); err != nil {
-			logrus.Errorf("Failed to save GSMArena batch relay state (specs->catalog): %v", err)
-		}
+	if runSpecs {
 		if gsmarenaUpdateSpecsBatch != nil {
 			RefreshDeviceSpecsBatch(gsmarenaUpdateSpecsBatch)
 		}
+		return
+	}
+	if gsmarenaUpdateCatalogBatch != nil {
+		RefreshDeviceCatalogBatch(gsmarenaUpdateCatalogBatch)
 	}
 }
 
