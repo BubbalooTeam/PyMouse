@@ -16,10 +16,13 @@ const deviceCatalogRefreshInterval = 5 * 24 * time.Hour
 var (
 	deviceSchedulerMu sync.Mutex
 	deviceScheduler   gocron.Scheduler
-	catalogRefreshMu  sync.Mutex
+	deviceBatchMu     sync.Mutex
 	batchLifecycleMu  sync.Mutex
 	batchUpdatesWG    sync.WaitGroup
 	batchStopping     bool
+
+	gsmarenaUpdateCatalogBatch func() error
+	gsmarenaUpdateSpecsBatch   func() error
 )
 
 func RefreshDeviceCatalogBatch(update func() error) {
@@ -39,6 +42,9 @@ func refreshDeviceCatalogBatch(update func() error, startup bool) {
 	batchUpdatesWG.Add(1)
 	batchLifecycleMu.Unlock()
 	defer batchUpdatesWG.Done()
+
+	deviceBatchMu.Lock()
+	defer deviceBatchMu.Unlock()
 
 	catalogRefreshMu.Lock()
 	defer catalogRefreshMu.Unlock()
@@ -101,7 +107,7 @@ func refreshDeviceCatalogBatch(update func() error, startup bool) {
 				logrus.Warn("GSMArena retry failed; next attempt is scheduled in five days")
 			case strings.Contains(err.Error(), "[TooManyRequests]") || strings.Contains(err.Error(), "(429)"):
 				progress.RetryPending = true
-				progress.RetryAt = time.Now().Add(6 * time.Hour)
+				progress.RetryAt = now.Add(6 * time.Hour)
 				logrus.Warn("GSMArena returned 429; one retry is scheduled in six hours")
 			default:
 				progress.NextBatchAt = nextCatalogBatchCheck(time.Now())
@@ -128,6 +134,8 @@ func refreshDeviceCatalogBatch(update func() error, startup bool) {
 	logrus.Info("GSMArena device catalog batch updated")
 }
 
+var catalogRefreshMu sync.Mutex
+
 func nextCatalogBatchCheck(now time.Time) time.Time {
 	return now.Truncate(30 * time.Minute).Add(30 * time.Minute)
 }
@@ -138,7 +146,102 @@ func markDeviceCatalogAttempt() {
 	}
 }
 
-func StartDeviceCatalogScheduler(refresh func()) error {
+// SetBatchUpdateFuncs binds the concrete batch implementations to the relay.
+func SetBatchUpdateFuncs(catalog, specs func() error) {
+	gsmarenaUpdateCatalogBatch = catalog
+	gsmarenaUpdateSpecsBatch = specs
+}
+
+// DeviceBatchRelay runs either the catalog batch or the specs batch,
+// alternating on every call. Catalog always gets the first turn.
+func DeviceBatchRelay() {
+	deviceBatchMu.Lock()
+	defer deviceBatchMu.Unlock()
+
+	relay := repositories.GetDeviceBatchRelay()
+	if relay.NextToRun == "" {
+		relay.NextToRun = "catalog"
+	}
+
+	if relay.NextToRun == "catalog" {
+		relay.NextToRun = "specs"
+		if err := repositories.SaveDeviceBatchRelay(relay); err != nil {
+			logrus.Errorf("Failed to save GSMArena batch relay state (catalog->specs): %v", err)
+		}
+		if gsmarenaUpdateCatalogBatch != nil {
+			RefreshDeviceCatalogBatch(gsmarenaUpdateCatalogBatch)
+		}
+	} else {
+		relay.NextToRun = "catalog"
+		if err := repositories.SaveDeviceBatchRelay(relay); err != nil {
+			logrus.Errorf("Failed to save GSMArena batch relay state (specs->catalog): %v", err)
+		}
+		if gsmarenaUpdateSpecsBatch != nil {
+			RefreshDeviceSpecsBatch(gsmarenaUpdateSpecsBatch)
+		}
+	}
+}
+
+// RefreshDeviceSpecsBatch triggers a specs batch update from outside the relay.
+func RefreshDeviceSpecsBatch(update func() error) {
+	refreshDeviceSpecsBatch(update, false)
+}
+
+// ResumeDeviceSpecsBatch triggers a specs batch update on startup/resume.
+func ResumeDeviceSpecsBatch(update func() error) {
+	refreshDeviceSpecsBatch(update, true)
+}
+
+func refreshDeviceSpecsBatch(update func() error, startup bool) {
+	batchLifecycleMu.Lock()
+	if batchStopping {
+		batchLifecycleMu.Unlock()
+		return
+	}
+	batchUpdatesWG.Add(1)
+	batchLifecycleMu.Unlock()
+	defer batchUpdatesWG.Done()
+
+	deviceBatchMu.Lock()
+	defer deviceBatchMu.Unlock()
+
+	now := time.Now()
+	progress := repositories.GetDeviceSpecsProgress()
+
+	// Honor retry backoff (e.g. after a 429).
+	if !progress.RetryAt.IsZero() && now.Before(progress.RetryAt) {
+		return
+	}
+
+	if err := update(); err != nil {
+		logrus.Errorf("Failed to update GSMArena device specs batch: %v", err)
+		progress = repositories.GetDeviceSpecsProgress()
+		if strings.Contains(err.Error(), "[TooManyRequests]") || strings.Contains(err.Error(), "(429)") {
+			progress.RetryPending = true
+			progress.RetryAt = now.Add(6 * time.Hour)
+			logrus.Warn("GSMArena specs batch returned 429; retry scheduled in six hours")
+		}
+		if saveErr := repositories.SaveDeviceSpecsProgress(progress); saveErr != nil {
+			logrus.Errorf("Failed to save GSMArena specs retry schedule: %v", saveErr)
+		}
+		return
+	}
+
+	progress = repositories.GetDeviceSpecsProgress()
+	progress.RetryAt = time.Time{}
+	progress.RetryPending = false
+	if saveErr := repositories.SaveDeviceSpecsProgress(progress); saveErr != nil {
+		logrus.Errorf("Failed to clear GSMArena specs retry state: %v", saveErr)
+	}
+	logrus.Info("GSMArena device specs batch updated")
+}
+
+func StartDeviceScheduler(catalogRefresh, specsRefresh func()) error {
+	SetBatchUpdateFuncs(
+		func() error { catalogRefresh(); return nil },
+		func() error { specsRefresh(); return nil },
+	)
+
 	location, err := time.LoadLocation("America/Sao_Paulo")
 	if err != nil {
 		location = time.Local
@@ -150,7 +253,7 @@ func StartDeviceCatalogScheduler(refresh func()) error {
 	}
 	if _, err := scheduler.NewJob(
 		gocron.CronJob("0,30 * * * *", false),
-		gocron.NewTask(refresh),
+		gocron.NewTask(DeviceBatchRelay),
 	); err != nil {
 		_ = scheduler.Shutdown()
 		return err
@@ -169,7 +272,7 @@ func StartDeviceCatalogScheduler(refresh func()) error {
 	return nil
 }
 
-func StopDeviceCatalogScheduler() {
+func StopDeviceScheduler() {
 	deviceSchedulerMu.Lock()
 	scheduler := deviceScheduler
 	deviceScheduler = nil
@@ -177,7 +280,7 @@ func StopDeviceCatalogScheduler() {
 
 	if scheduler != nil {
 		if err := scheduler.Shutdown(); err != nil {
-			logrus.Errorf("Failed to stop device catalog scheduler: %v", err)
+			logrus.Errorf("Failed to stop GSMArena device scheduler: %v", err)
 		}
 	}
 
@@ -185,4 +288,26 @@ func StopDeviceCatalogScheduler() {
 	batchStopping = true
 	batchLifecycleMu.Unlock()
 	batchUpdatesWG.Wait()
+}
+
+// StartDeviceCatalogScheduler is kept for backward compatibility; it now
+// delegates to the single relay scheduler.
+func StartDeviceCatalogScheduler(refresh func()) error {
+	return StartDeviceScheduler(refresh, nil)
+}
+
+// StopDeviceCatalogScheduler is kept for backward compatibility.
+func StopDeviceCatalogScheduler() {
+	StopDeviceScheduler()
+}
+
+// StartDeviceSpecsScheduler is kept for backward compatibility; it now
+// delegates to the single relay scheduler.
+func StartDeviceSpecsScheduler(refresh func()) error {
+	return StartDeviceScheduler(nil, refresh)
+}
+
+// StopDeviceSpecsScheduler is kept for backward compatibility.
+func StopDeviceSpecsScheduler() {
+	StopDeviceScheduler()
 }

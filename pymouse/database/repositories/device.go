@@ -14,10 +14,17 @@ import (
 	"go.mongodb.org/mongo-driver/mongo"
 )
 
-const deviceCatalogID = "gsmarena"
+const (
+	deviceCatalogID          = "gsmarena"
+	deviceSpecsProgressID    = "gsmarena_specs_progress"
+	deviceBatchRelayID       = "gsmarena_batch_relay"
+)
 
-var deviceCatalogMergeMu sync.Mutex
-var deviceNumericID = regexp.MustCompile(`-(\d+)$`)
+var (
+	deviceCatalogMergeMu sync.Mutex
+	deviceSpecsMergeMu   sync.Mutex
+	deviceNumericID      = regexp.MustCompile(`-(\d+)$`)
+)
 
 // deviceIdentity uses GSMArena's numeric ID when present. The slug can vary
 // between autocomplete and catalog listings for the same phone.
@@ -238,4 +245,109 @@ func mergeAllDevicesWithCheckpoint(
 		return false, 0, false, err
 	}
 	return hasNew, newDevices, changed, nil
+}
+
+// GetDevicesWithoutSpecs returns catalog device IDs that do not yet have a
+// specs document in the device_specs collection.
+func GetDevicesWithoutSpecs() ([]string, error) {
+	devices, _, found := GetAllDevices()
+	if !found || len(devices) == 0 {
+		return nil, nil
+	}
+
+	collection := database.NewMongoCollection("device_specs")
+	cursor, err := collection.FindAll(bson.M{})
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(context.Background())
+
+	hasSpecs := make(map[string]bool)
+	for cursor.Next(context.Background()) {
+		var doc struct {
+			ID string `bson:"_id"`
+		}
+		if err := cursor.Decode(&doc); err != nil {
+			continue
+		}
+		hasSpecs[doc.ID] = true
+	}
+
+	var missing []string
+	for _, d := range devices {
+		if d.ID != "" && !hasSpecs[d.ID] {
+			missing = append(missing, d.ID)
+		}
+	}
+	return missing, nil
+}
+
+// GetAllDeviceSpecs returns all cached specs keyed by device ID.
+func GetAllDeviceSpecs() (map[string]*models.DeviceSpecs, error) {
+	collection := database.NewMongoCollection("device_specs")
+	cursor, err := collection.FindAll(bson.M{})
+	if err != nil {
+		return nil, err
+	}
+	defer cursor.Close(context.Background())
+
+	specs := make(map[string]*models.DeviceSpecs)
+	for cursor.Next(context.Background()) {
+		var doc models.DeviceSpecs
+		if err := cursor.Decode(&doc); err != nil {
+			continue
+		}
+		if doc.ID != "" {
+			specs[doc.ID] = &doc
+		}
+	}
+	return specs, nil
+}
+
+// GetDeviceBatchRelay returns the saved batch relay state.
+func GetDeviceBatchRelay() models.DeviceBatchRelay {
+	var relay models.DeviceBatchRelay
+	err := database.NewMongoCollection("device").FindOne(bson.M{"_id": deviceBatchRelayID}).Decode(&relay)
+	if err != nil && err != mongo.ErrNoDocuments {
+		logrus.Errorf("Failed to read GSMArena batch relay: %v", err)
+	}
+	if relay.NextToRun == "" {
+		relay.NextToRun = "catalog"
+	}
+	return relay
+}
+
+// SaveDeviceBatchRelay persists the batch relay state.
+func SaveDeviceBatchRelay(relay models.DeviceBatchRelay) error {
+	return database.NewMongoCollection("device").UpdateOne(
+		bson.M{"_id": deviceBatchRelayID},
+		bson.M{
+			"next_to_run": relay.NextToRun,
+		},
+	)
+}
+
+// GetDeviceSpecsProgress returns the saved specs batch progress.
+func GetDeviceSpecsProgress() models.DeviceSpecsProgress {
+	var progress models.DeviceSpecsProgress
+	err := database.NewMongoCollection("device").FindOne(bson.M{"_id": deviceSpecsProgressID}).Decode(&progress)
+	if err != nil && err != mongo.ErrNoDocuments {
+		logrus.Errorf("Failed to read GSMArena specs progress: %v", err)
+	}
+	return progress
+}
+
+// SaveDeviceSpecsProgress persists the specs batch progress.
+func SaveDeviceSpecsProgress(progress models.DeviceSpecsProgress) error {
+	return database.NewMongoCollection("device").UpdateOne(
+		bson.M{"_id": deviceSpecsProgressID},
+		bson.M{
+			"last_processed_id":  progress.LastProcessedID,
+			"active_group":       progress.ActiveGroup,
+			"processed_in_batch": progress.ProcessedInBatch,
+			"next_run_at":        progress.NextRunAt,
+			"retry_at":           progress.RetryAt,
+			"retry_pending":      progress.RetryPending,
+		},
+	)
 }

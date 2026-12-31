@@ -20,6 +20,7 @@ type DevicePhoneDetail struct {
 }
 
 type DeviceSpecs struct {
+	ID           string              `bson:"_id,omitempty" json:"-"`
 	Name         string              `bson:"name" json:"name"`
 	URL          string              `bson:"url" json:"url"`
 	ImageURL     string              `bson:"image_url" json:"image_url"`
@@ -67,4 +68,20 @@ type PendingCatalogPage struct {
 type CompletedCatalogPage struct {
 	BrandSlug string `bson:"brand_slug"`
 	Page      int    `bson:"page"`
+}
+
+// DeviceBatchRelay tracks which batch (catalog or specs) should run next in
+// the alternating scheduler relay.
+type DeviceBatchRelay struct {
+	NextToRun string `bson:"next_to_run"` // "catalog" or "specs"
+}
+
+// DeviceSpecsProgress tracks the state of the background specs batch processor.
+type DeviceSpecsProgress struct {
+	LastProcessedID  string    `bson:"last_processed_id"`
+	ActiveGroup      string    `bson:"active_group"` // "B" = missing specs, "A" = needs refresh
+	ProcessedInBatch int       `bson:"processed_in_batch"`
+	NextRunAt        time.Time `bson:"next_run_at,omitempty"`
+	RetryAt          time.Time `bson:"retry_at,omitempty"`
+	RetryPending     bool      `bson:"retry_pending"`
 }

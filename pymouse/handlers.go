@@ -49,8 +49,11 @@ func Register(bS *client.BotStruct) {
 	refreshDeviceCatalog := func() {
 		middlewares.RefreshDeviceCatalogBatch(gsmarena.UpdateDeviceCatalogBatch)
 	}
-	if err := middlewares.StartDeviceCatalogScheduler(refreshDeviceCatalog); err != nil {
-		logrus.Errorf("Failed to start GSMArena device catalog scheduler: %v", err)
+	refreshDeviceSpecs := func() {
+		middlewares.RefreshDeviceSpecsBatch(gsmarena.UpdateDeviceSpecsBatch)
+	}
+	if err := middlewares.StartDeviceScheduler(refreshDeviceCatalog, refreshDeviceSpecs); err != nil {
+		logrus.Errorf("Failed to start GSMArena device batch scheduler: %v", err)
 	}
 	go middlewares.ResumeDeviceCatalogBatch(gsmarena.UpdateDeviceCatalogBatch)
 

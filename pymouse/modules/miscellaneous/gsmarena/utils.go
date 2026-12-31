@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net/http"
+	"pymouse/pymouse/config"
 	"pymouse/pymouse/database/models"
 	"pymouse/pymouse/database/repositories"
 	"pymouse/pymouse/helpers/rapidhttp"
@@ -377,6 +379,16 @@ func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
 	}
 
 	var phoneDetails []models.DevicePhoneDetail
+
+	if config.GSMArenaSpecsAPIURL != "" {
+		apiSpecs, apiErr := fetchDeviceSpecsFromAPI(deviceID)
+		if apiErr == nil && apiSpecs != nil && strings.TrimSpace(apiSpecs.Name) != "" && len(apiSpecs.PhoneDetails) > 0 {
+			if err := repositories.SaveDeviceSpecs(deviceID, apiSpecs); err != nil {
+				logrus.Errorf("Failed to cache GSMArena specifications for %s: %v", deviceID, err)
+			}
+			return apiSpecs, nil
+		}
+	}
 
 	html, err := getDataFromURL(fmt.Sprintf(GSMArenaDeviceExtURL, deviceID))
 	if err != nil {
@@ -779,5 +791,239 @@ func GSMarenaCreateKeyboard(
 
 	return &telego.InlineKeyboardMarkup{
 		InlineKeyboard: rows,
+	}
+}
+
+// fetchDeviceSpecsFromAPI tries to fetch device specs from the alternative
+// GSMArena specs API configured via GSMARARENA_SPECS_API_URL.
+func fetchDeviceSpecsFromAPI(deviceID string) (*models.DeviceSpecs, error) {
+	base := strings.TrimRight(config.GSMArenaSpecsAPIURL, "/")
+	apiURL := base + "/" + deviceID
+
+	httpClient := rapidhttp.GetHTTPClient()
+	resp, err := rapidhttp.Request(httpClient, rapidhttp.HTTPStruct{
+		Method:  http.MethodGet,
+		URL:     apiURL,
+		Headers: GSMArenaHeaders,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("api request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("api returned status %d", resp.StatusCode)
+	}
+
+	bodyBytes, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return nil, fmt.Errorf("api read body failed: %w", err)
+	}
+	if len(bodyBytes) == 0 {
+		return nil, fmt.Errorf("api returned empty body")
+	}
+
+	// Try JSON first.
+	var jsonResp map[string]interface{}
+	if jsonErr := json.Unmarshal(bodyBytes, &jsonResp); jsonErr == nil {
+		if specs := parseAPISpecsJSON(jsonResp, deviceID); specs != nil {
+			return specs, nil
+		}
+	}
+
+	// Try HTML fallback.
+	if specs := parseAPISpecsHTML(string(bodyBytes), deviceID); specs != nil {
+		return specs, nil
+	}
+
+	return nil, fmt.Errorf("api payload could not be parsed for %s", deviceID)
+}
+
+// parseAPISpecsJSON builds DeviceSpecs from the alternative GSMArena specs API
+// JSON payload.
+func parseAPISpecsJSON(envelope map[string]interface{}, deviceID string) *models.DeviceSpecs {
+	dataRaw, ok := envelope["data"]
+	if !ok {
+		return nil
+	}
+	data, ok := dataRaw.(map[string]interface{})
+	if !ok {
+		return nil
+	}
+
+	brand := ""
+	if v, ok := data["brand"]; ok && v != nil {
+		brand = strings.TrimSpace(fmt.Sprintf("%v", v))
+	}
+	model := ""
+	if v, ok := data["model"]; ok && v != nil {
+		model = strings.TrimSpace(fmt.Sprintf("%v", v))
+	}
+	name := model
+	if brand != "" && model != "" {
+		name = brand + " " + model
+	} else if brand != "" {
+		name = brand
+	} else if model != "" {
+		name = model
+	}
+
+	image := ""
+	if v, ok := data["imageUrl"]; ok && v != nil {
+		image = strings.TrimSpace(fmt.Sprintf("%v", v))
+	}
+
+	var details []models.DevicePhoneDetail
+
+	// Root-level fields that deserve their own spec rows.
+	rootFields := map[string]string{
+		"release_date": "Release date",
+		"dimensions":   "Dimensions",
+		"os":           "OS",
+		"storage":      "Storage",
+	}
+	var rootSpecs []models.DeviceSpecification
+	for key, label := range rootFields {
+		if v, ok := data[key]; ok && v != nil {
+			val := stripHTML(fmt.Sprintf("%v", v))
+			if val != "" {
+				rootSpecs = append(rootSpecs, models.DeviceSpecification{
+					Attrs:  label,
+					Value:  val,
+				})
+			}
+		}
+	}
+	if len(rootSpecs) > 0 {
+		details = append(details, models.DevicePhoneDetail{
+			Category:       "Launch",
+			Specifications: rootSpecs,
+		})
+	}
+
+	// Specs map: {"Launch": {"Announced": "...", "Status": "..."}, ...}
+	if specsRaw, ok := data["specifications"]; ok {
+		specsMap, ok := specsRaw.(map[string]interface{})
+		if ok {
+			for category, catRaw := range specsMap {
+				cat := strings.TrimSpace(category)
+				if cat == "" {
+					continue
+				}
+				catMap, ok := catRaw.(map[string]interface{})
+				if !ok {
+					continue
+				}
+				var specs []models.DeviceSpecification
+				for attr, val := range catMap {
+					if val == nil {
+						continue
+					}
+					cleanVal := stripHTML(fmt.Sprintf("%v", val))
+					if cleanVal == "" {
+						continue
+					}
+					specs = append(specs, models.DeviceSpecification{
+						Attrs:  strings.TrimSpace(attr),
+						Value:  cleanVal,
+					})
+				}
+				if len(specs) > 0 {
+					details = append(details, models.DevicePhoneDetail{
+						Category:       cat,
+						Specifications: specs,
+					})
+				}
+			}
+		}
+	}
+
+	if name == "" && len(details) == 0 {
+		return nil
+	}
+
+	return &models.DeviceSpecs{
+		Name:         name,
+		ImageURL:     image,
+		URL:          fmt.Sprintf(GSMArenaBaseURL, fmt.Sprintf(GSMArenaDeviceExtURL, deviceID)),
+		PhoneDetails: details,
+		UpdatedAt:    time.Now(),
+	}
+}
+
+// stripHTML removes HTML tags and unescapes common entities from a string.
+func stripHTML(s string) string {
+	s = strings.ReplaceAll(s, "&amp;", "&")
+	s = strings.ReplaceAll(s, "&lt;", "<")
+	s = strings.ReplaceAll(s, "&gt;", ">")
+	s = strings.ReplaceAll(s, "&quot;", "\"")
+	s = strings.ReplaceAll(s, "&#39;", "'")
+	s = strings.ReplaceAll(s, "&nbsp;", " ")
+	s = regexp.MustCompile(`(?i)</?sup\b[^>]*>`).ReplaceAllString(s, "")
+	s = regexp.MustCompile(`<[^>]*>`).ReplaceAllString(s, "")
+	s = strings.TrimSpace(s)
+	return s
+}
+
+// parseAPISpecsHTML attempts to build DeviceSpecs from an HTML payload returned
+// by the alternative API. It uses generic selectors that are likely to work on
+// specs pages.
+func parseAPISpecsHTML(html string, deviceID string) *models.DeviceSpecs {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
+	if err != nil {
+		return nil
+	}
+
+	name := strings.TrimSpace(doc.Find("h1").First().Text())
+	if name == "" {
+		name = strings.TrimSpace(doc.Find("title").First().Text())
+	}
+
+	image, _ := doc.Find("img").First().Attr("src")
+	if image == "" {
+		image, _ = doc.Find(".specs-photo-main img").First().Attr("src")
+	}
+	if strings.HasPrefix(image, "//") {
+		image = "https:" + image
+	} else if strings.HasPrefix(image, "/") {
+		image = "https://www.gsmarena.com" + image
+	}
+
+	var details []models.DevicePhoneDetail
+	doc.Find("table").Each(func(i int, table *goquery.Selection) {
+		category := strings.TrimSpace(table.Find("th, caption").First().Text())
+		if category == "" {
+			category = "Specifications"
+		}
+		var specs []models.DeviceSpecification
+		table.Find("tr").Each(func(j int, row *goquery.Selection) {
+			attr := strings.TrimSpace(row.Find("td.ttl, th, td:first-child").First().Text())
+			val := strings.TrimSpace(row.Find("td.nfo, td:last-child").Last().Text())
+			if attr == "" || val == "" {
+				return
+			}
+			specs = append(specs, models.DeviceSpecification{
+				Attrs:  attr,
+				Value:  val,
+			})
+		})
+		if len(specs) > 0 {
+			details = append(details, models.DevicePhoneDetail{
+				Category:       category,
+				Specifications: specs,
+			})
+		}
+	})
+
+	if name == "" && len(details) == 0 {
+		return nil
+	}
+
+	return &models.DeviceSpecs{
+		Name:         name,
+		ImageURL:     image,
+		URL:          fmt.Sprintf(GSMArenaBaseURL, fmt.Sprintf(GSMArenaDeviceExtURL, deviceID)),
+		PhoneDetails: details,
+		UpdatedAt:    time.Now(),
 	}
 }

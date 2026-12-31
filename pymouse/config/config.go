@@ -33,6 +33,9 @@ var (
 	R2AccessKeyID string
 	R2SecretKey   string
 	R2PublicURL   string
+
+	// GSMArena alternative specs API (optional).
+	GSMArenaSpecsAPIURL string
 )
 
 func init() {
@@ -82,4 +85,6 @@ func init() {
 	R2AccessKeyID = os.Getenv("R2_ACCESS_KEY_ID")
 	R2SecretKey = os.Getenv("R2_SECRET_ACCESS_KEY")
 	R2PublicURL = os.Getenv("R2_PUBLIC_URL")
+
+	GSMArenaSpecsAPIURL = os.Getenv("GSMARARENA_SPECS_API_URL")
 }

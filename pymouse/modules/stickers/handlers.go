@@ -4,6 +4,9 @@ import (
 	"fmt"
 	"html"
 	"os"
+	"sync"
+	"sync/atomic"
+
 	"pymouse/pymouse/database/models"
 	"pymouse/pymouse/database/repositories"
 	"pymouse/pymouse/helpers/i18n"
@@ -295,41 +298,29 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 	}
 
 	total := len(sourceSet.Stickers)
-	added, skipped := 0, 0
+	var added, skipped int64
+	var stoppedFull int64
 	packReady := false
-	stoppedFull := false
 
-	for i, source := range sourceSet.Stickers {
-		emoji := source.Emoji
+	if total > 0 {
+		first := sourceSet.Stickers[0]
+		emoji := first.Emoji
 		if emoji == "" {
 			emoji = defaultEmoji
 		}
 		input := telego.InputSticker{
-			Sticker:   telego.InputFile{FileID: source.FileID},
-			Format:    stickerFormat(source),
+			Sticker:   telego.InputFile{FileID: first.FileID},
+			Format:    stickerFormat(first),
 			EmojiList: []string{emoji},
 		}
-
-		var opErr error
-		if !packReady {
-			_, opErr = addOrCreatePack(ctx, bot, userID, packID, title, input)
-			packReady = opErr == nil
-		} else {
-			opErr = retryAfterFloodControl(ctx, func() error {
-				return bot.AddStickerToSet(ctx, &telego.AddStickerToSetParams{
-					UserID:  userID,
-					Name:    packID,
-					Sticker: input,
-				})
-			})
-		}
-
+		_, opErr := addOrCreatePack(ctx, bot, userID, packID, title, input)
 		switch {
 		case opErr == nil:
-			added++
+			packReady = true
+			atomic.AddInt64(&added, 1)
 		case isPackFullError(opErr):
-			stoppedFull = true
-		case !packReady:
+			atomic.StoreInt64(&stoppedFull, 1)
+		default:
 			bot.EditMessageText(ctx, &telego.EditMessageTextParams{
 				ChatID:    telegoutil.ID(msg.Chat.ID),
 				MessageID: status.MessageID,
@@ -337,26 +328,18 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 				ParseMode: "HTML",
 			})
 			return nil
-		default:
-			skipped++
-			logrus.WithFields(logrus.Fields{
-				"pack_id":        packID,
-				"sticker_index":  i + 1,
-				"file_unique_id": source.FileUniqueID,
-			}).WithError(opErr).Warn("Failed to copy sticker into pack")
 		}
-		if stoppedFull {
-			break
-		}
+	}
 
-		if (i+1)%10 == 0 || i+1 == total {
-			bot.EditMessageText(ctx, &telego.EditMessageTextParams{
-				ChatID:    telegoutil.ID(msg.Chat.ID),
-				MessageID: status.MessageID,
-				Text:      fmt.Sprintf(l("stickers.stealpack.progress"), i+1, total),
-				ParseMode: "HTML",
-			})
-		}
+	if atomic.LoadInt64(&stoppedFull) == 1 {
+		bot.EditMessageText(ctx, &telego.EditMessageTextParams{
+			ChatID:      telegoutil.ID(msg.Chat.ID),
+			MessageID:   status.MessageID,
+			Text:        fmt.Sprintf(l("stickers.stealpack.full"), atomic.LoadInt64(&added)),
+			ParseMode:   "HTML",
+			ReplyMarkup: packKeyboard(l, packID),
+		})
+		return nil
 	}
 
 	if !packReady {
@@ -368,14 +351,70 @@ func StealPack(ctx *telegohandler.Context, update telego.Update) error {
 		})
 		return nil
 	}
+
+	// O restante é adicionado em paralelo com worker pool controlado.
+	// Cada worker respeita o retry_after do Telegram (retryAfterFloodControl),
+	// então não há risco de flood, só menor tempo ocioso entre requisições.
+	if total > 1 {
+		var wg sync.WaitGroup
+		stickerChan := make(chan telego.Sticker, total-1)
+		for _, s := range sourceSet.Stickers[1:] {
+			stickerChan <- s
+		}
+		close(stickerChan)
+
+		workers := 4
+		for w := 0; w < workers; w++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				for source := range stickerChan {
+					if atomic.LoadInt64(&stoppedFull) == 1 {
+						return
+					}
+					emoji := source.Emoji
+					if emoji == "" {
+						emoji = defaultEmoji
+					}
+					input := telego.InputSticker{
+						Sticker:   telego.InputFile{FileID: source.FileID},
+						Format:    stickerFormat(source),
+						EmojiList: []string{emoji},
+					}
+					opErr := retryAfterFloodControl(ctx, func() error {
+						return bot.AddStickerToSet(ctx, &telego.AddStickerToSetParams{
+							UserID:  userID,
+							Name:    packID,
+							Sticker: input,
+						})
+					})
+					if opErr != nil {
+						if isPackFullError(opErr) {
+							atomic.StoreInt64(&stoppedFull, 1)
+							return
+						}
+						atomic.AddInt64(&skipped, 1)
+						logrus.WithFields(logrus.Fields{
+							"pack_id":        packID,
+							"file_unique_id": source.FileUniqueID,
+						}).WithError(opErr).Warn("Failed to copy sticker into pack")
+						return
+					}
+					atomic.AddInt64(&added, 1)
+				}
+			}()
+		}
+		wg.Wait()
+	}
+
 	repositories.UpsertStickerPack(userID, packID, title)
 
 	var text string
 	switch {
-	case stoppedFull:
-		text = fmt.Sprintf(l("stickers.stealpack.full"), added)
-	case skipped > 0:
-		text = fmt.Sprintf(l("stickers.stealpack.partial"), added, total, skipped)
+	case atomic.LoadInt64(&stoppedFull) == 1:
+		text = fmt.Sprintf(l("stickers.stealpack.full"), atomic.LoadInt64(&added))
+	case atomic.LoadInt64(&skipped) > 0:
+		text = fmt.Sprintf(l("stickers.stealpack.partial"), atomic.LoadInt64(&added), total, atomic.LoadInt64(&skipped))
 	default:
 		text = l("stickers.stealpack.done")
 	}
