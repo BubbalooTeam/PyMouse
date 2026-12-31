@@ -25,6 +25,20 @@ var (
 	gsmarenaUpdateSpecsBatch   func() error
 )
 
+// minRetryAt ignora datas de retry absurdas antigas (ex. zero time do Go
+// persistido como 0001 no MongoDB) para não travar o scheduler.
+var minRetryAt = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// normalizeRetryAt trata datas de retry inválidas/antigas como se não houvesse
+// retry agendado, evitando que o catálogo fique travado por valores residuais
+// no banco.
+func normalizeRetryAt(t time.Time) time.Time {
+	if t.IsZero() || t.Before(minRetryAt) {
+		return time.Time{}
+	}
+	return t
+}
+
 func RefreshDeviceCatalogBatch(update func() error) {
 	refreshDeviceCatalogBatch(update, false)
 }
@@ -58,8 +72,9 @@ func refreshDeviceCatalogBatch(update func() error, startup bool) {
 	_, lastUpdated, found := repositories.GetAllDevices()
 	progress := repositories.GetDeviceCatalogProgress()
 	now := time.Now()
-	retryDue := !progress.RetryAt.IsZero() && !now.Before(progress.RetryAt)
-	if !progress.RetryAt.IsZero() && !retryDue {
+	retryAt := normalizeRetryAt(progress.RetryAt)
+	retryDue := !retryAt.IsZero() && !now.Before(retryAt)
+	if !retryAt.IsZero() && !retryDue {
 		return
 	}
 	if retryDue {
@@ -155,8 +170,9 @@ func deviceCatalogNeedsUpdate(now time.Time) bool {
 	_, lastUpdated, found := repositories.GetAllDevices()
 	progress := repositories.GetDeviceCatalogProgress()
 
-	retryDue := !progress.RetryAt.IsZero() && !now.Before(progress.RetryAt)
-	if !progress.RetryAt.IsZero() && !retryDue {
+	retryAt := normalizeRetryAt(progress.RetryAt)
+	retryDue := !retryAt.IsZero() && !now.Before(retryAt)
+	if !retryAt.IsZero() && !retryDue {
 		return false
 	}
 	if retryDue {
