@@ -86,5 +86,5 @@ func init() {
 	R2SecretKey = os.Getenv("R2_SECRET_ACCESS_KEY")
 	R2PublicURL = os.Getenv("R2_PUBLIC_URL")
 
-	GSMArenaSpecsAPIURL = os.Getenv("GSMARARENA_SPECS_API_URL")
+	GSMArenaSpecsAPIURL = os.Getenv("GSMARENA_SPECS_API_URL")
 }

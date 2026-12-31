@@ -146,14 +146,40 @@ func markDeviceCatalogAttempt() {
 	}
 }
 
-// SetBatchUpdateFuncs binds the concrete batch implementations to the relay.
 func SetBatchUpdateFuncs(catalog, specs func() error) {
 	gsmarenaUpdateCatalogBatch = catalog
 	gsmarenaUpdateSpecsBatch = specs
 }
 
-// DeviceBatchRelay runs either the catalog batch or the specs batch,
-// alternating on every call. Catalog always gets the first turn.
+func deviceCatalogNeedsUpdate(now time.Time) bool {
+	_, lastUpdated, found := repositories.GetAllDevices()
+	progress := repositories.GetDeviceCatalogProgress()
+
+	retryDue := !progress.RetryAt.IsZero() && !now.Before(progress.RetryAt)
+	if !progress.RetryAt.IsZero() && !retryDue {
+		return false
+	}
+	if retryDue {
+		return true
+	}
+
+	incomplete := progress.Mode != "refresh" || progress.RefreshActive || len(progress.RefreshBrands) > 0 || len(progress.PendingPages) > 0
+	if incomplete {
+		if !progress.NextBatchAt.IsZero() && now.Before(progress.NextBatchAt) {
+			return false
+		}
+		return true
+	}
+
+	if !progress.NextRefreshAt.IsZero() && now.Before(progress.NextRefreshAt) {
+		return false
+	}
+	if found && now.Sub(lastUpdated) < deviceCatalogRefreshInterval {
+		return false
+	}
+	return true
+}
+
 func DeviceBatchRelay() {
 	deviceBatchMu.Lock()
 	defer deviceBatchMu.Unlock()
@@ -162,6 +188,8 @@ func DeviceBatchRelay() {
 	if relay.NextToRun == "" {
 		relay.NextToRun = "catalog"
 	}
+
+	now := time.Now()
 
 	if relay.NextToRun == "catalog" {
 		relay.NextToRun = "specs"
@@ -172,6 +200,17 @@ func DeviceBatchRelay() {
 			RefreshDeviceCatalogBatch(gsmarenaUpdateCatalogBatch)
 		}
 	} else {
+		if deviceCatalogNeedsUpdate(now) {
+			relay.NextToRun = "specs"
+			if err := repositories.SaveDeviceBatchRelay(relay); err != nil {
+				logrus.Errorf("Failed to save GSMArena batch relay state (specs deferred for catalog): %v", err)
+			}
+			logrus.Warn("GSMArena specs batch deferred: catalog needs update")
+			if gsmarenaUpdateCatalogBatch != nil {
+				RefreshDeviceCatalogBatch(gsmarenaUpdateCatalogBatch)
+			}
+			return
+		}
 		relay.NextToRun = "catalog"
 		if err := repositories.SaveDeviceBatchRelay(relay); err != nil {
 			logrus.Errorf("Failed to save GSMArena batch relay state (specs->catalog): %v", err)
@@ -182,12 +221,10 @@ func DeviceBatchRelay() {
 	}
 }
 
-// RefreshDeviceSpecsBatch triggers a specs batch update from outside the relay.
 func RefreshDeviceSpecsBatch(update func() error) {
 	refreshDeviceSpecsBatch(update, false)
 }
 
-// ResumeDeviceSpecsBatch triggers a specs batch update on startup/resume.
 func ResumeDeviceSpecsBatch(update func() error) {
 	refreshDeviceSpecsBatch(update, true)
 }
@@ -208,7 +245,6 @@ func refreshDeviceSpecsBatch(update func() error, startup bool) {
 	now := time.Now()
 	progress := repositories.GetDeviceSpecsProgress()
 
-	// Honor retry backoff (e.g. after a 429).
 	if !progress.RetryAt.IsZero() && now.Before(progress.RetryAt) {
 		return
 	}
@@ -290,24 +326,18 @@ func StopDeviceScheduler() {
 	batchUpdatesWG.Wait()
 }
 
-// StartDeviceCatalogScheduler is kept for backward compatibility; it now
-// delegates to the single relay scheduler.
 func StartDeviceCatalogScheduler(refresh func()) error {
 	return StartDeviceScheduler(refresh, nil)
 }
 
-// StopDeviceCatalogScheduler is kept for backward compatibility.
 func StopDeviceCatalogScheduler() {
 	StopDeviceScheduler()
 }
 
-// StartDeviceSpecsScheduler is kept for backward compatibility; it now
-// delegates to the single relay scheduler.
 func StartDeviceSpecsScheduler(refresh func()) error {
 	return StartDeviceScheduler(nil, refresh)
 }
 
-// StopDeviceSpecsScheduler is kept for backward compatibility.
 func StopDeviceSpecsScheduler() {
 	StopDeviceScheduler()
 }

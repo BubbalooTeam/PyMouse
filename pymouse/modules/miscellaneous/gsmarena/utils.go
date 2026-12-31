@@ -364,19 +364,24 @@ func cacheDeviceCatalog(devices []GSMArenaDeviceSearchResult, now time.Time) {
 	deviceCatalogCache.Unlock()
 }
 
-func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
+func fetchDevice(deviceID string, userRequested ...bool) (*models.DeviceSpecs, error) {
 	if strings.TrimSpace(deviceID) == "" {
 		return nil, fmt.Errorf("empty GSMArena device ID")
 	}
+	forceUser := len(userRequested) > 0 && userRequested[0]
 	var cached *models.DeviceSpecs
 	if cachedSpecs, found := repositories.GetDeviceSpecs(deviceID); found {
 		cached = cachedSpecs
 		if cached != nil && strings.TrimSpace(cached.Name) != "" {
 			if !deviceSpecsNeedRefresh(cached, time.Now()) {
-				return cached, nil
+				if forceUser && deviceSpecsIsUnreleased(cached) {
+				} else {
+					return cached, nil
+				}
 			}
 		}
 	}
+	shouldReturnCachedOnError := forceUser && cached != nil && deviceSpecsIsUnreleased(cached)
 
 	var phoneDetails []models.DevicePhoneDetail
 
@@ -393,11 +398,17 @@ func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
 	html, err := getDataFromURL(fmt.Sprintf(GSMArenaDeviceExtURL, deviceID))
 	if err != nil {
 		recordDeviceSpecsRefreshFailure(deviceID, cached, time.Now())
+		if shouldReturnCachedOnError {
+			return cached, nil
+		}
 		return nil, err
 	}
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {
 		recordDeviceSpecsRefreshFailure(deviceID, cached, time.Now())
+		if shouldReturnCachedOnError {
+			return cached, nil
+		}
 		return nil, fmt.Errorf("parse GSMArena device page: %w", err)
 	}
 
@@ -446,6 +457,9 @@ func fetchDevice(deviceID string) (*models.DeviceSpecs, error) {
 	}
 	if result.Name == "" || len(result.PhoneDetails) == 0 {
 		recordDeviceSpecsRefreshFailure(deviceID, cached, time.Now())
+		if shouldReturnCachedOnError {
+			return cached, nil
+		}
 		return nil, fmt.Errorf("GSMArena returned no device specifications for %s", deviceID)
 	}
 	if err := repositories.SaveDeviceSpecs(deviceID, result); err != nil {
@@ -498,6 +512,24 @@ func deviceSpecsNeedRefresh(specs *models.DeviceSpecs, now time.Time) bool {
 	return true
 }
 
+func deviceSpecsIsUnreleased(specs *models.DeviceSpecs) bool {
+	if specs == nil {
+		return false
+	}
+	for _, section := range specs.PhoneDetails {
+		if !strings.EqualFold(strings.TrimSpace(section.Category), "Launch") {
+			continue
+		}
+		for _, specification := range section.Specifications {
+			if strings.EqualFold(strings.TrimSpace(specification.Attrs), "Status") {
+				status := strings.ToLower(strings.TrimSpace(specification.Value))
+				return strings.HasPrefix(status, "rumored") || strings.HasPrefix(status, "coming soon")
+			}
+		}
+	}
+	return false
+}
+
 func recordDeviceSpecsRefreshFailure(deviceID string, cached *models.DeviceSpecs, now time.Time) {
 	if cached == nil || !deviceSpecsStatusIsAvailable(cached) {
 		return
@@ -506,7 +538,6 @@ func recordDeviceSpecsRefreshFailure(deviceID string, cached *models.DeviceSpecs
 	updatedAt := now.AddDate(-1, 0, 3)
 	var retryAt time.Time
 	if !cached.RetryAt.IsZero() {
-		// The three-day retry also failed; retain the old specs for another year.
 		updatedAt = now
 	} else {
 		retryAt = now.AddDate(0, 0, 3)
@@ -726,9 +757,6 @@ func formatGSMarenaMessage(
 }
 
 func formatDeviceName(name string) string {
-	// Keep the source spelling for product names: title-casing every word
-	// turns names such as "iPhone" into "Iphone" and splits model suffixes
-	// such as "C78" into separate words.
 	return strings.Join(strings.Fields(name), " ")
 }
 
@@ -794,8 +822,6 @@ func GSMarenaCreateKeyboard(
 	}
 }
 
-// fetchDeviceSpecsFromAPI tries to fetch device specs from the alternative
-// GSMArena specs API configured via GSMARARENA_SPECS_API_URL.
 func fetchDeviceSpecsFromAPI(deviceID string) (*models.DeviceSpecs, error) {
 	base := strings.TrimRight(config.GSMArenaSpecsAPIURL, "/")
 	apiURL := base + "/" + deviceID
@@ -823,7 +849,6 @@ func fetchDeviceSpecsFromAPI(deviceID string) (*models.DeviceSpecs, error) {
 		return nil, fmt.Errorf("api returned empty body")
 	}
 
-	// Try JSON first.
 	var jsonResp map[string]interface{}
 	if jsonErr := json.Unmarshal(bodyBytes, &jsonResp); jsonErr == nil {
 		if specs := parseAPISpecsJSON(jsonResp, deviceID); specs != nil {
@@ -831,7 +856,6 @@ func fetchDeviceSpecsFromAPI(deviceID string) (*models.DeviceSpecs, error) {
 		}
 	}
 
-	// Try HTML fallback.
 	if specs := parseAPISpecsHTML(string(bodyBytes), deviceID); specs != nil {
 		return specs, nil
 	}
@@ -839,8 +863,6 @@ func fetchDeviceSpecsFromAPI(deviceID string) (*models.DeviceSpecs, error) {
 	return nil, fmt.Errorf("api payload could not be parsed for %s", deviceID)
 }
 
-// parseAPISpecsJSON builds DeviceSpecs from the alternative GSMArena specs API
-// JSON payload.
 func parseAPISpecsJSON(envelope map[string]interface{}, deviceID string) *models.DeviceSpecs {
 	dataRaw, ok := envelope["data"]
 	if !ok {
@@ -875,7 +897,6 @@ func parseAPISpecsJSON(envelope map[string]interface{}, deviceID string) *models
 
 	var details []models.DevicePhoneDetail
 
-	// Root-level fields that deserve their own spec rows.
 	rootFields := map[string]string{
 		"release_date": "Release date",
 		"dimensions":   "Dimensions",
@@ -901,7 +922,6 @@ func parseAPISpecsJSON(envelope map[string]interface{}, deviceID string) *models
 		})
 	}
 
-	// Specs map: {"Launch": {"Announced": "...", "Status": "..."}, ...}
 	if specsRaw, ok := data["specifications"]; ok {
 		specsMap, ok := specsRaw.(map[string]interface{})
 		if ok {
@@ -951,7 +971,6 @@ func parseAPISpecsJSON(envelope map[string]interface{}, deviceID string) *models
 	}
 }
 
-// stripHTML removes HTML tags and unescapes common entities from a string.
 func stripHTML(s string) string {
 	s = strings.ReplaceAll(s, "&amp;", "&")
 	s = strings.ReplaceAll(s, "&lt;", "<")
@@ -965,9 +984,6 @@ func stripHTML(s string) string {
 	return s
 }
 
-// parseAPISpecsHTML attempts to build DeviceSpecs from an HTML payload returned
-// by the alternative API. It uses generic selectors that are likely to work on
-// specs pages.
 func parseAPISpecsHTML(html string, deviceID string) *models.DeviceSpecs {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(html))
 	if err != nil {

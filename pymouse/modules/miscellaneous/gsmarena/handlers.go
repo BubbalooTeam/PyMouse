@@ -40,7 +40,7 @@ func DeviceSearch(ctx *th.Context, update telego.Update) error {
 		return sendDeviceReply(ctx, update, l("gsmarena.reason.device-not-found"))
 
 	case 1:
-		deviceSpecs, err := fetchDevice(searchResult[0].ID)
+		deviceSpecs, err := fetchDevice(searchResult[0].ID, true)
 		if err != nil {
 			logrus.Errorf("GSMArena device fetch failed for %s: %v", searchResult[0].ID, err)
 			return sendDeviceReply(ctx, update, deviceFetchErrorMessage(l, err, false))
@@ -168,7 +168,7 @@ func DeviceSearchSelect(ctx *th.Context, update telego.Update) error {
 		return answerDeviceCallback(ctx, callback, l("gsmarena.checkers.invalid-selection"), true)
 	}
 
-	deviceSpecs, err := fetchDevice(deviceID)
+	deviceSpecs, err := fetchDevice(deviceID, true)
 	if err != nil {
 		logrus.Errorf("GSMArena device fetch failed for %s: %v", deviceID, err)
 		return answerDeviceCallback(ctx, callback, deviceFetchErrorMessage(l, err, true), true)

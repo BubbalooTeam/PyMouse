@@ -26,8 +26,6 @@ var (
 	deviceNumericID      = regexp.MustCompile(`-(\d+)$`)
 )
 
-// deviceIdentity uses GSMArena's numeric ID when present. The slug can vary
-// between autocomplete and catalog listings for the same phone.
 func deviceIdentity(deviceID string) string {
 	if match := deviceNumericID.FindStringSubmatch(deviceID); len(match) == 2 {
 		return "gsmarena:" + match[1]
@@ -247,8 +245,6 @@ func mergeAllDevicesWithCheckpoint(
 	return hasNew, newDevices, changed, nil
 }
 
-// GetDevicesWithoutSpecs returns catalog device IDs that do not yet have a
-// specs document in the device_specs collection.
 func GetDevicesWithoutSpecs() ([]string, error) {
 	devices, _, found := GetAllDevices()
 	if !found || len(devices) == 0 {
@@ -282,7 +278,6 @@ func GetDevicesWithoutSpecs() ([]string, error) {
 	return missing, nil
 }
 
-// GetAllDeviceSpecs returns all cached specs keyed by device ID.
 func GetAllDeviceSpecs() (map[string]*models.DeviceSpecs, error) {
 	collection := database.NewMongoCollection("device_specs")
 	cursor, err := collection.FindAll(bson.M{})
@@ -304,7 +299,6 @@ func GetAllDeviceSpecs() (map[string]*models.DeviceSpecs, error) {
 	return specs, nil
 }
 
-// GetDeviceBatchRelay returns the saved batch relay state.
 func GetDeviceBatchRelay() models.DeviceBatchRelay {
 	var relay models.DeviceBatchRelay
 	err := database.NewMongoCollection("device").FindOne(bson.M{"_id": deviceBatchRelayID}).Decode(&relay)
@@ -317,7 +311,6 @@ func GetDeviceBatchRelay() models.DeviceBatchRelay {
 	return relay
 }
 
-// SaveDeviceBatchRelay persists the batch relay state.
 func SaveDeviceBatchRelay(relay models.DeviceBatchRelay) error {
 	return database.NewMongoCollection("device").UpdateOne(
 		bson.M{"_id": deviceBatchRelayID},
@@ -327,7 +320,6 @@ func SaveDeviceBatchRelay(relay models.DeviceBatchRelay) error {
 	)
 }
 
-// GetDeviceSpecsProgress returns the saved specs batch progress.
 func GetDeviceSpecsProgress() models.DeviceSpecsProgress {
 	var progress models.DeviceSpecsProgress
 	err := database.NewMongoCollection("device").FindOne(bson.M{"_id": deviceSpecsProgressID}).Decode(&progress)
@@ -337,7 +329,6 @@ func GetDeviceSpecsProgress() models.DeviceSpecsProgress {
 	return progress
 }
 
-// SaveDeviceSpecsProgress persists the specs batch progress.
 func SaveDeviceSpecsProgress(progress models.DeviceSpecsProgress) error {
 	return database.NewMongoCollection("device").UpdateOne(
 		bson.M{"_id": deviceSpecsProgressID},

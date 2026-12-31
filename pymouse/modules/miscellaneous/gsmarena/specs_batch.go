@@ -12,8 +12,6 @@ import (
 
 const specsBatchSize = 8
 
-// UpdateDeviceSpecsBatch processes up to specsBatchSize device specs per call.
-// Group B (no specs) has priority over Group A (needs refresh).
 func UpdateDeviceSpecsBatch() error {
 	now := time.Now()
 

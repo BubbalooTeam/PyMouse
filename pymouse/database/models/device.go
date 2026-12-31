@@ -70,13 +70,10 @@ type CompletedCatalogPage struct {
 	Page      int    `bson:"page"`
 }
 
-// DeviceBatchRelay tracks which batch (catalog or specs) should run next in
-// the alternating scheduler relay.
 type DeviceBatchRelay struct {
 	NextToRun string `bson:"next_to_run"` // "catalog" or "specs"
 }
 
-// DeviceSpecsProgress tracks the state of the background specs batch processor.
 type DeviceSpecsProgress struct {
 	LastProcessedID  string    `bson:"last_processed_id"`
 	ActiveGroup      string    `bson:"active_group"` // "B" = missing specs, "A" = needs refresh
