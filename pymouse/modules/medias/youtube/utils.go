@@ -267,15 +267,40 @@ func ExtractVideoInfo(videoID string) (*ytdlp.ExtractedInfo, error) {
 
 }
 
+func absInt(a, b int) int {
+	if a > b {
+		return a - b
+	}
+	return b - a
+}
+
+// closestQual retorna a qualidade de qualList mais próxima do height h.
+// Em caso de empate, escolhe a menor (não promete qualidade acima do disponível).
+func closestQual(h int, qualList []string) string {
+	var bestQual string
+	var bestDiff int
+	var bestVal int
+	found := false
+
+	for _, q := range qualList {
+		var val int
+		fmt.Sscanf(q, "%dp", &val)
+		diff := absInt(val, h)
+		if !found || diff < bestDiff || (diff == bestDiff && val < bestVal) {
+			bestQual = q
+			bestDiff = diff
+			bestVal = val
+			found = true
+		}
+	}
+
+	return bestQual
+}
+
 func GetQualMap(videoInfo *ytdlp.ExtractedInfo, qualList []string) (map[string]map[string]int64, bool) {
 	qualDict := map[string]map[string]int64{}
 
 	for _, f := range videoInfo.Formats {
-		ext := ""
-		if f.Extension != nil {
-			ext = *f.Extension
-		}
-
 		formatID := ""
 		if f.FormatID != nil {
 			formatID = *f.FormatID
@@ -283,19 +308,23 @@ func GetQualMap(videoInfo *ytdlp.ExtractedInfo, qualList []string) (map[string]m
 
 		size := getSize(f, videoInfo.Duration)
 
-		if ext == "mp4" && f.Height != nil {
-			res := fmt.Sprintf("%dp", int(*f.Height))
-
-			for _, q := range qualList {
-				if res == q {
-					if qualDict[q] == nil {
-						qualDict[q] = map[string]int64{}
-					}
-
-					qualDict[q][formatID] = size
-				}
-			}
+		if f.Height == nil {
+			continue
 		}
+
+		// Ignora storyboards e outros formatos sem codec de vídeo real
+		// (ex.: ext mhtml, vcodec none), que não baixam como vídeo.
+		if f.VCodec == nil || *f.VCodec == "none" {
+			continue
+		}
+
+		res := closestQual(int(*f.Height), qualList)
+
+		if qualDict[res] == nil {
+			qualDict[res] = map[string]int64{}
+		}
+
+		qualDict[res][formatID] = size
 	}
 
 	if len(qualDict) == 0 {
@@ -306,7 +335,7 @@ func GetQualMap(videoInfo *ytdlp.ExtractedInfo, qualList []string) (map[string]m
 }
 
 func GetDownloadButton(callbackKey string, videoInfo *ytdlp.ExtractedInfo, userID int64) (*telego.InlineKeyboardMarkup, error) {
-	qualList := []string{"1440p", "1080p", "720p", "480p", "360p", "240p", "144p"}
+	qualList := []string{"2160p", "1440p", "1080p", "720p", "480p", "360p", "240p", "144p"}
 	callbackQualDict := map[string]map[string]int64{}
 	videoID := ""
 	if videoInfo.ID != "" {
