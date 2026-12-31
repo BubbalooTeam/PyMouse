@@ -199,9 +199,10 @@
                 "statsfm": "The stats.fm module allows you to connect your stats.fm (Spotify tracking) account to the bot and share your music listening activity with others. You can set your stats.fm custom ID, and the bot will be able to retrieve information about the songs you're currently listening to, as well as your listening history, lifetime playcount, and top charts.\n\n<b>Main commands:</b>\n- /set sf [username]: Sets your stats.fm custom ID to connect your account with the bot.\n- /unset sf: Removes your stats.fm custom ID.\n- /sf | /statsfm: Retrieves information about the song you're currently listening to on stats.fm.\n- /sftop: Shows your top tracks, artists, albums or genres, with buttons to switch the time range (today, 7 days, 4 weeks, 6 months, lifetime)."
             },
             "medias": {
-                "medias": "The Medias module allows you to download videos and music from various popular platforms such as YouTube and TikTok. Easily, you can request the download of multimedia content directly in the chat. The bot will take care of the download process and send the file to you as soon as it's ready.",
+                "medias": "The Medias module allows you to download videos and music from various popular platforms such as YouTube and TikTok. Easily, you can request the download of multimedia content directly in the chat. The bot will take care of the download process and send the file to you as soon as it's ready.\n\n<b>Main commands:</b>\n- /dl [URL]: Downloads the video from the URL, which can be from TikTok or Instagram, and sends it to the chat.",
                 "youtube": "The YouTube module allows you to download videos and music directly from YouTube. With a simple command, you can request the download of any video or music available on the platform.\n\n<b>Main commands:</b>\n- /ytdl [video URL or title]: Downloads the YouTube video or music based on the provided URL or title, and in the chosen quality.",
-                "tiktok": "The TikTok module downloads videos and photo posts directly to the chat.\n\n<b>Main commands:</b>\n- /tiktok [URL]: Downloads the photos and videos available in a TikTok post."
+                "tiktok": "The TikTok module downloads videos and photo posts directly to the chat.\n\n<b>Main commands:</b>\n- /tiktok [URL]: Downloads the photos and videos available in a TikTok post.",
+                "instagram": "The Instagram module allows you to download photos, videos, and reels directly in the chat.\n\n<b>Main commands:</b>\n- /instagram [URL]: Downloads the photos, videos, or reels available in an Instagram post."
             },
             "miscellaneous": {
                 "miscellaneous": "The Miscellaneous module includes a variety of useful features that don't fit into other specific categories. It contains tools and resources to enhance your experience with the bot, providing practical solutions for different needs.",
@@ -241,7 +242,8 @@
             "medias": {
                 "medias": "Medias",
                 "youtube": "YouTube",
-                "tiktok": "TikTok"
+                "tiktok": "TikTok",
+                "instagram": "Instagram"
             },
             "stickers": {
                 "stickers": "Stickers"

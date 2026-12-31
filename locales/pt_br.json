@@ -199,9 +199,10 @@
                 "statsfm": "O módulo stats.fm permite que você integre sua conta do stats.fm (rastreamento de Spotify) para compartilhar suas atividades musicais com seus amigos. Você pode definir seu ID personalizado do stats.fm e, em seguida, usar comandos para mostrar o que está ouvindo atualmente, o que ouviu recentemente, quantas vezes já ouviu cada faixa e seu ranking de mais ouvidas.\n\n<b>Comandos principais:</b>\n- /set sf [usuário]: Define seu ID do stats.fm para integração com o bot.\n- /unset sf: Remove seu ID do stats.fm.\n- /sf | /statsfm: Mostra a música que você está ouvindo atualmente, juntamente com informações relevantes.\n- /sftop: Mostra suas músicas, artistas, álbuns ou gêneros mais ouvidos, com botões para trocar o período (hoje, 7 dias, 4 semanas, 6 meses, sempre)."
             },
             "medias": {
-                "medias": "O módulo de Mídias permite que você baixe vídeos e músicas de várias plataformas populares, como YouTube e TikTok. Facilmente, você pode solicitar o download de conteúdo multimídia diretamente no chat. O bot cuidará do processo de download e enviará o arquivo para você assim que estiver pronto.",
+                "medias": "O módulo de Mídias permite que você baixe vídeos e músicas de várias plataformas populares, como YouTube e TikTok. Facilmente, você pode solicitar o download de conteúdo multimídia diretamente no chat. O bot cuidará do processo de download e enviará o arquivo para você assim que estiver pronto.\n\n<b>Comandos principais:</b>\n- /dl [URL]: Baixa o vídeo da url, sendo elas do TikTok e Instagram e as envia para o chat.",
                 "youtube": "O módulo YouTube permite que você baixe vídeos e músicas diretamente do YouTube. Com um simples comando, você pode solicitar o download de qualquer vídeo ou música disponível na plataforma.\n\n<b>Comandos principais:</b>\n- /ytdl [URL ou título do vídeo]: Baixa o vídeo ou música do YouTube com base na URL ou título fornecido, e na qualidade escolhida.",
-                "tiktok": "O módulo TikTok permite baixar vídeos e publicações com fotos diretamente no chat.\n\n<b>Comandos principais:</b>\n- /tiktok [URL]: Baixa as fotos e os vídeos disponíveis na publicação do TikTok."
+                "tiktok": "O módulo TikTok permite baixar vídeos e publicações com fotos diretamente no chat.\n\n<b>Comandos principais:</b>\n- /tiktok [URL]: Baixa as fotos e os vídeos disponíveis na publicação do TikTok.",
+                "instagram": "O módulo Instagram permite baixar fotos, vídeos e reels diretamente no chat.\n\n<b>Comandos principais:</b>\n- /instagram [URL]: Baixa as fotos, vídeos ou reels disponíveis na publicação do Instagram."
             },
             "miscellaneous": {
                 "miscellaneous": "O módulo Diversos reúne várias funcionalidades úteis que não se encaixam em outras categorias específicas. Ele inclui ferramentas e recursos variados que podem melhorar sua experiência com o bot, oferecendo soluções práticas para diferentes necessidades.",
@@ -241,7 +242,8 @@
             "medias": {
                 "medias": "Mídias",
                 "youtube": "YouTube",
-                "tiktok": "TikTok"
+                "tiktok": "TikTok",
+                "instagram": "Instagram"
             },
             "stickers": {
                 "stickers": "Adesivos"
