@@ -897,31 +897,6 @@ func parseAPISpecsJSON(envelope map[string]interface{}, deviceID string) *models
 
 	var details []models.DevicePhoneDetail
 
-	rootFields := map[string]string{
-		"release_date": "Release date",
-		"dimensions":   "Dimensions",
-		"os":           "OS",
-		"storage":      "Storage",
-	}
-	var rootSpecs []models.DeviceSpecification
-	for key, label := range rootFields {
-		if v, ok := data[key]; ok && v != nil {
-			val := stripHTML(fmt.Sprintf("%v", v))
-			if val != "" {
-				rootSpecs = append(rootSpecs, models.DeviceSpecification{
-					Attrs:  label,
-					Value:  val,
-				})
-			}
-		}
-	}
-	if len(rootSpecs) > 0 {
-		details = append(details, models.DevicePhoneDetail{
-			Category:       "Launch",
-			Specifications: rootSpecs,
-		})
-	}
-
 	if specsRaw, ok := data["specifications"]; ok {
 		specsMap, ok := specsRaw.(map[string]interface{})
 		if ok {
@@ -944,8 +919,8 @@ func parseAPISpecsJSON(envelope map[string]interface{}, deviceID string) *models
 						continue
 					}
 					specs = append(specs, models.DeviceSpecification{
-						Attrs:  strings.TrimSpace(attr),
-						Value:  cleanVal,
+						Attrs: strings.TrimSpace(attr),
+						Value: cleanVal,
 					})
 				}
 				if len(specs) > 0 {
@@ -1019,8 +994,8 @@ func parseAPISpecsHTML(html string, deviceID string) *models.DeviceSpecs {
 				return
 			}
 			specs = append(specs, models.DeviceSpecification{
-				Attrs:  attr,
-				Value:  val,
+				Attrs: attr,
+				Value: val,
 			})
 		})
 		if len(specs) > 0 {
