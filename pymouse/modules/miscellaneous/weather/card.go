@@ -3434,21 +3434,28 @@ func WeatherToggleLabel(l func(string) string, extended bool) string {
 
 // ------------------------------------------------------------- sun disc ----
 
-// sunDiscPosition is where the sun is drawn. It uses the same perspective as the
-// street, so the shadows on the ground point straight away from the disc. A sun
-// above the card is eased down into it, and one beyond a side edge stays at that
-// edge. Behind the camera it is not drawn, but it still lights the street.
+// sunDiscPosition is where the sun is drawn. X keeps following the real solar
+// azimuth through the same pinhole camera used by the street, so the sun rises,
+// crosses the sky and disappears behind the camera when its azimuth falls out of
+// the view — the same behaviour as before. Only the vertical mapping changed:
+// Y now tracks the real solar altitude without the exponential easing that used
+// to crush every high sun into a thin strip near the top edge. The sun sits on
+// the street horizon at altitude ~0 and climbs toward the top of the card as it
+// approaches zenith, so it actually moves up and down through the day.
 func sunDiscPosition(sky SkyState) (x, y float64, visible bool) {
 	az := rad(sky.Azimuth - cameraAzimuth)
 	forward := math.Cos(az)
 	if sky.Altitude < -0.833 || forward <= 0.015 {
 		return 0, 0, false
 	}
-	x = math.Max(20, math.Min(cardW-20, camX+camF*math.Sin(az)/forward))
-	y = camY - camF*math.Tan(rad(math.Max(0, math.Min(89, sky.Altitude))))/forward
-	if y < 60 {
-		y = 20 + 40*math.Exp((y-60)/150)
-	}
+	x = camX + camF * math.Sin(az) / forward
+	// Altitude do sol mapeada para a altura na carta: no horizonte (alt ~ 0) o
+	// sol fica na linha do horizonte da rua (camY); no zênite (alt = 90) fica
+	// perto do topo. Sem o esmagamento exponencial de antes, o sol sobe e desce
+	// visivelmente ao longo do dia.
+	y = camY - (sky.Altitude/90.0)*(camY-40)
+	y = math.Max(30, math.Min(camY+10, y))
+	x = math.Max(20, math.Min(cardW-20, x))
 	return x, y, true
 }
 
