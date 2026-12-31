@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"pymouse/pymouse/helpers/rapidhttp"
 	"pymouse/pymouse/modules/medialib"
@@ -117,25 +118,26 @@ func DownloadPost(ctx context.Context, postURL string) (*medialib.Download, erro
 		directErr   error
 	)
 
-	if !isReel {
-		nodes, desc, err := fetchFromPages(ctx, client, postCode)
-		if err != nil {
-			log.Warnf("instagram: pages failed, trying GraphQL: %v", err)
-			nodes, desc, err = fetchFromGraphQL(ctx, client, postCode)
-		}
-		if err != nil {
-			directErr = err
-			log.Warnf("instagram: GraphQL failed: %v", err)
-		} else {
-			description = desc
-			for i, node := range nodes {
-				path, err := downloadInstagramMediaFile(ctx, postDir, i+1, node)
-				if err != nil {
-					log.Warnf("instagram: failed to download media %d: %v", i+1, err)
-					continue
-				}
-				paths = append(paths, path)
+	nodes, desc, err := fetchFromPages(ctx, client, postCode)
+	if err != nil {
+		log.Warnf("instagram: pages failed, trying GraphQL: %v", err)
+		nodes, desc, err = fetchFromGraphQL(ctx, client, postCode)
+	}
+	if err == nil && isReel && !hasVideo(nodes) {
+		err = errors.New("instagram: reel data has no video")
+	}
+	if err != nil {
+		directErr = err
+		log.Warnf("instagram: GraphQL failed: %v", err)
+	} else {
+		description = desc
+		for i, node := range nodes {
+			path, err := downloadInstagramMediaFile(ctx, postDir, i+1, node)
+			if err != nil {
+				log.Warnf("instagram: failed to download media %d: %v", i+1, err)
+				continue
 			}
+			paths = append(paths, path)
 		}
 	}
 
@@ -198,6 +200,12 @@ func fetchFromPages(ctx context.Context, client *http.Client, code string) ([]in
 		}
 		nodes, desc, err := parseEmbed(string(body), code)
 		if err == nil {
+			if desc == "" {
+				desc = htmlCaption(string(body))
+			}
+			if desc == "" {
+				logrus.Warnf("instagram: no caption found for %s on page %d", code, i+1)
+			}
 			return nodes, desc, nil
 		}
 		dump := filepath.Join(downloadDir, fmt.Sprintf("%s-page%d.html", code, i+1))
@@ -207,6 +215,25 @@ func fetchFromPages(ctx context.Context, client *http.Client, code string) ([]in
 		failures = append(failures, fmt.Errorf("%w (%d bytes, final url %s, dump %s)", err, len(body), finalURL, dump))
 	}
 	return nil, "", errors.Join(failures...)
+}
+
+func hasVideo(nodes []instagramMediaNode) bool {
+	for _, node := range nodes {
+		if node.IsVideo {
+			return true
+		}
+	}
+	return false
+}
+
+func htmlCaption(page string) string {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader(page))
+	if err != nil {
+		return ""
+	}
+	caption := doc.Find(".Caption").First().Clone()
+	caption.Find(".CaptionUsername, .CaptionComments").Remove()
+	return strings.TrimSpace(caption.Text())
 }
 
 func parseEmbed(page, code string) ([]instagramMediaNode, string, error) {
@@ -407,6 +434,13 @@ func mediaFromObject(m map[string]any, code string) ([]instagramMediaNode, strin
 		n, _ := edge["node"].(map[string]any)
 		description = strings.TrimSpace(str(n["text"]))
 	}
+	if description == "" {
+		if c, ok := target["caption"].(map[string]any); ok {
+			description = strings.TrimSpace(str(c["text"]))
+		} else {
+			description = strings.TrimSpace(str(target["caption"]))
+		}
+	}
 	return nodes, description, nil
 }
 
@@ -465,8 +499,9 @@ func downloadInstagramMediaFile(ctx context.Context, dir string, idx int, node i
 	if node.IsVideo {
 		ext = ".mp4"
 	}
-	client := rapidhttp.GetHTTPClient()
-	response, err := rapidhttp.Request(client, rapidhttp.HTTPStruct{
+	client := *rapidhttp.GetHTTPClient()
+	client.Timeout = 3 * time.Minute
+	response, err := rapidhttp.Request(&client, rapidhttp.HTTPStruct{
 		Method:  "GET",
 		URL:     node.URL,
 		Context: ctx,
