@@ -10,6 +10,7 @@ require (
 	github.com/getsentry/sentry-go v0.50.1
 	github.com/go-co-op/gocron/v2 v2.23.2
 	github.com/google/uuid v1.6.0
+	github.com/imroc/req/v3 v3.61.0
 	github.com/joho/godotenv v1.5.1
 	github.com/lrstanley/go-ytdlp v1.6.1
 	github.com/mymmrac/telego v1.14.0
@@ -20,7 +21,6 @@ require (
 	github.com/valyala/fasthttp v1.81.0
 	go.mongodb.org/mongo-driver v1.17.10
 	golang.org/x/image v0.48.0
-	golang.org/x/net v0.63.0
 	golang.org/x/text v0.44.0
 	gopkg.gilang.dev/translator/v2 v2.0.0
 )
@@ -40,7 +40,6 @@ require (
 	github.com/golang/snappy v1.0.0 // indirect
 	github.com/google/go-querystring v1.2.0 // indirect
 	github.com/icholy/digest v1.2.1 // indirect
-	github.com/imroc/req/v3 v3.61.0 // indirect
 	github.com/jonboulle/clockwork v0.5.0 // indirect
 	github.com/klauspost/compress v1.20.5 // indirect
 	github.com/klauspost/cpuid/v2 v2.4.2 // indirect
@@ -62,6 +61,7 @@ require (
 	github.com/youmark/pkcs8 v0.0.0-20240726163527-a2c0da244d78 // indirect
 	golang.org/x/arch v0.33.0 // indirect
 	golang.org/x/crypto v0.60.0 // indirect
+	golang.org/x/net v0.63.0 // indirect
 	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.50.0 // indirect
 )
