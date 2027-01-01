@@ -199,12 +199,11 @@ func deviceCatalogNeedsUpdate(now time.Time) bool {
 
 func DeviceBatchRelay() {
 	if !relayMu.TryLock() {
-		return // o lote anterior ainda está rodando
+		return
 	}
 	defer relayMu.Unlock()
 
 	relay := repositories.GetDeviceBatchRelay()
-	// specs roda na vez dela ou quando o catalog está em espera
 	runSpecs := relay.NextToRun == "specs" || !deviceCatalogNeedsUpdate(time.Now())
 
 	if runSpecs {
