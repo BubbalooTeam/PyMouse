@@ -277,11 +277,9 @@ func refreshDeviceSpecsBatch(update func() error, startup bool) {
 	logrus.Info("GSMArena device specs batch updated")
 }
 
-func StartDeviceScheduler(catalogRefresh, specsRefresh func()) error {
-	SetBatchUpdateFuncs(
-		func() error { catalogRefresh(); return nil },
-		func() error { specsRefresh(); return nil },
-	)
+func StartDeviceScheduler(catalogRefresh, specsRefresh func() error) error {
+	// passa as funções direto, para o erro chegar ao scheduler
+	SetBatchUpdateFuncs(catalogRefresh, specsRefresh)
 
 	location, err := time.LoadLocation("America/Sao_Paulo")
 	if err != nil {
@@ -331,18 +329,6 @@ func StopDeviceScheduler() {
 	batchUpdatesWG.Wait()
 }
 
-func StartDeviceCatalogScheduler(refresh func()) error {
-	return StartDeviceScheduler(refresh, nil)
-}
-
 func StopDeviceCatalogScheduler() {
-	StopDeviceScheduler()
-}
-
-func StartDeviceSpecsScheduler(refresh func()) error {
-	return StartDeviceScheduler(nil, refresh)
-}
-
-func StopDeviceSpecsScheduler() {
 	StopDeviceScheduler()
 }
