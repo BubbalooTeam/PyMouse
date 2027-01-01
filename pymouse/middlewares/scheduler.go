@@ -204,9 +204,9 @@ func DeviceBatchRelay() {
 	defer relayMu.Unlock()
 
 	relay := repositories.GetDeviceBatchRelay()
-	runSpecs := relay.NextToRun == "specs" || !deviceCatalogNeedsUpdate(time.Now())
+	catalogNeedsUpdate := deviceCatalogNeedsUpdate(time.Now())
 
-	if runSpecs {
+	if catalogNeedsUpdate {
 		relay.NextToRun = "catalog"
 	} else {
 		relay.NextToRun = "specs"
@@ -215,14 +215,14 @@ func DeviceBatchRelay() {
 		logrus.Errorf("Failed to save GSMArena batch relay state: %v", err)
 	}
 
-	if runSpecs {
-		if gsmarenaUpdateSpecsBatch != nil {
-			RefreshDeviceSpecsBatch(gsmarenaUpdateSpecsBatch)
+	if catalogNeedsUpdate {
+		if gsmarenaUpdateCatalogBatch != nil {
+			RefreshDeviceCatalogBatch(gsmarenaUpdateCatalogBatch)
 		}
 		return
 	}
-	if gsmarenaUpdateCatalogBatch != nil {
-		RefreshDeviceCatalogBatch(gsmarenaUpdateCatalogBatch)
+	if gsmarenaUpdateSpecsBatch != nil {
+		RefreshDeviceSpecsBatch(gsmarenaUpdateSpecsBatch)
 	}
 }
 

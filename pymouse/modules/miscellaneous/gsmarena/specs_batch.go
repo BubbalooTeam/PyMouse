@@ -20,13 +20,12 @@ func UpdateDeviceSpecsBatch() error {
 	if !progress.RetryAt.IsZero() && now.Before(progress.RetryAt) {
 		return nil
 	}
-	if !progress.NextRunAt.IsZero() && now.Before(progress.NextRunAt) {
-		return nil
-	}
-	progress.NextRunAt = time.Time{}
 
 	devices, _, found := repositories.GetAllDevices()
 	if !found || len(devices) == 0 {
+		if !progress.NextRunAt.IsZero() && now.Before(progress.NextRunAt) {
+			return nil
+		}
 		logrus.Info("GSMArena specs batch: no devices in catalog yet")
 		progress.NextRunAt = now.Add(time.Hour)
 		if err := repositories.SaveDeviceSpecsProgress(progress); err != nil {
@@ -63,6 +62,9 @@ func UpdateDeviceSpecsBatch() error {
 	}
 
 	if len(targetList) == 0 {
+		if !progress.NextRunAt.IsZero() && now.Before(progress.NextRunAt) {
+			return nil
+		}
 		progress.ActiveGroup = ""
 		progress.LastProcessedID = ""
 		progress.ProcessedInBatch = 0
@@ -74,6 +76,8 @@ func UpdateDeviceSpecsBatch() error {
 		}
 		return nil
 	}
+
+	progress.NextRunAt = time.Time{}
 
 	startIdx := 0
 	if progress.LastProcessedID != "" && progress.ActiveGroup == targetGroup {
