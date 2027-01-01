@@ -20,10 +20,18 @@ func UpdateDeviceSpecsBatch() error {
 	if !progress.RetryAt.IsZero() && now.Before(progress.RetryAt) {
 		return nil
 	}
+	if !progress.NextRunAt.IsZero() && now.Before(progress.NextRunAt) {
+		return nil
+	}
+	progress.NextRunAt = time.Time{}
 
 	devices, _, found := repositories.GetAllDevices()
 	if !found || len(devices) == 0 {
 		logrus.Info("GSMArena specs batch: no devices in catalog yet")
+		progress.NextRunAt = now.Add(time.Hour)
+		if err := repositories.SaveDeviceSpecsProgress(progress); err != nil {
+			logrus.Errorf("Failed to save GSMArena specs progress: %v", err)
+		}
 		return nil
 	}
 
