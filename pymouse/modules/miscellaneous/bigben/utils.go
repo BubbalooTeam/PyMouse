@@ -50,7 +50,14 @@ func StartScheduler(bot *telego.Bot) error {
 }
 
 func sendBigBenChimes(bot *telego.Bot, location *time.Location) {
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+
 	for _, chat := range repositories.GetAllChats() {
+		if ctx.Err() != nil {
+			logrus.Warn("BIG BEN chimes job timed out before finishing all chats")
+			return
+		}
 		if chat.ChatID >= 0 || !middlewares.Control.IsEnabled(chat.ChatID, "miscellaneous", "bigben.bigben") {
 			continue
 		}
@@ -69,7 +76,8 @@ func sendBigBenChimes(bot *telego.Bot, location *time.Location) {
 			hour = 12
 		}
 		bongs := strings.TrimSpace(strings.Repeat("BONG ", hour))
-		if _, err := bot.SendMessage(context.Background(), &telego.SendMessageParams{
+		msgCtx, msgCancel := context.WithTimeout(ctx, 15*time.Second)
+		if _, err := bot.SendMessage(msgCtx, &telego.SendMessageParams{
 			ChatID: telegoutil.ID(chat.ChatID),
 			Text:   bongs,
 		}); err != nil {
@@ -79,6 +87,7 @@ func sendBigBenChimes(bot *telego.Bot, location *time.Location) {
 				logrus.Infof("Disabled BIG BEN in chat %d after Telegram denied message delivery", chat.ChatID)
 			}
 		}
+		msgCancel()
 	}
 }
 
@@ -89,7 +98,9 @@ func StopScheduler() {
 	bigBenSchedulerMu.Unlock()
 
 	if scheduler != nil {
-		if err := scheduler.Shutdown(); err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := scheduler.ShutdownWithContext(ctx); err != nil {
 			logrus.Errorf("Failed to stop BIG BEN scheduler: %v", err)
 		}
 	}

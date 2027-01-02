@@ -1,6 +1,7 @@
 package middlewares
 
 import (
+	"context"
 	"strings"
 	"sync"
 	"time"
@@ -318,7 +319,9 @@ func StopDeviceScheduler() {
 	deviceSchedulerMu.Unlock()
 
 	if scheduler != nil {
-		if err := scheduler.Shutdown(); err != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := scheduler.ShutdownWithContext(ctx); err != nil {
 			logrus.Errorf("Failed to stop GSMArena device scheduler: %v", err)
 		}
 	}
@@ -326,7 +329,14 @@ func StopDeviceScheduler() {
 	batchLifecycleMu.Lock()
 	batchStopping = true
 	batchLifecycleMu.Unlock()
-	batchUpdatesWG.Wait()
+
+	done := make(chan struct{})
+	go func() { batchUpdatesWG.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(15 * time.Second):
+		logrus.Warn("GSMArena device batch jobs did not finish before shutdown timeout")
+	}
 }
 
 func StopDeviceCatalogScheduler() {

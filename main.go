@@ -95,8 +95,10 @@ func main() {
 		logrus.Info("Bot handler stopped.")
 		pymouse.StopSchedulers()
 
+		stopCtx, stopCancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer stopCancel()
 		_, err = botClient.SendMessage(
-			ctx,
+			stopCtx,
 			&telego.SendMessageParams{
 				ChatID: telegoutil.ID(config.LogChannelID),
 				Text: fmt.Sprintf(
@@ -108,7 +110,7 @@ func main() {
 			},
 		)
 		if err != nil {
-			logrus.Fatalf("The 'LOG_CHANNEL_ID' parameter in the .env file is invalid.")
+			logrus.Errorf("Failed to send stop message to log channel: %v", err)
 		}
 
 		database.CloseDB()
@@ -118,20 +120,28 @@ func main() {
 
 	go botHandler.Start()
 
-	_, err = botClient.SendMessage(
-		ctx,
-		&telego.SendMessageParams{
-			ChatID: telegoutil.ID(config.LogChannelID),
-			Text: fmt.Sprintf(
-				"<b>🚀 PyMouse started!</b>\n\n<b><i>System:</i></b> <code>%s</code>\n<b><i>GoLang:</i></b> <code>%s</code>",
-				strings.ReplaceAll(strings.TrimSpace(string(systemName)), "\n", ""),
-				runtime.Version(),
-			),
-			ParseMode: "HTML",
-		},
-	)
-	if err != nil {
-		logrus.Fatalf("The 'LOG_CHANNEL_ID' parameter in the .env file is invalid.")
+	var startErr error
+	for attempt := 1; attempt <= 3; attempt++ {
+		_, startErr = botClient.SendMessage(
+			ctx,
+			&telego.SendMessageParams{
+				ChatID: telegoutil.ID(config.LogChannelID),
+				Text: fmt.Sprintf(
+					"<b>\U0001F680 PyMouse started!</b>\n\n<b><i>System:</i></b> <code>%s</code>\n<b><i>GoLang:</i></b> <code>%s</code>",
+					strings.ReplaceAll(strings.TrimSpace(string(systemName)), "\n", ""),
+					runtime.Version(),
+				),
+				ParseMode: "HTML",
+			},
+		)
+		if startErr == nil {
+			break
+		}
+		logrus.Warnf("Failed to send start message to log channel (attempt %d/3): %v", attempt, startErr)
+		time.Sleep(time.Duration(attempt) * time.Second)
+	}
+	if startErr != nil {
+		logrus.Fatalf("The 'LOG_CHANNEL_ID' parameter in the .env file is invalid: %v", startErr)
 	}
 	logrus.Info("\U0001F680 Bot Started!")
 	logrus.Infof("Bot Info: %v - @%v", botUser.FirstName, botUser.Username)
